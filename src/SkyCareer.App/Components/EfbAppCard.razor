@@ -1,0 +1,163 @@
+@using SkyCareer.App.Services.Efb
+@using SkyCareer.Application.Efb
+@implements IDisposable
+@inject EfbInstaller Installer
+@inject EfbServer Server
+@inject AppSettings AppSettings
+@inject ISnackbar Snackbar
+
+@* The EFB app for MSFS 2024: install into the Community folder with one click, port of the local server. *@
+<MudPaper Class="pa-4 mb-4" Style="max-width:720px">
+    <MudText Typo="Typo.h6" Class="mb-2">@T("EFB app in the simulator")</MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">
+        @T("Shows job, departure check, load, flight data and the settlement on the EFB tablet in the cockpit, and lets you answer in-flight events there. SkyCareer must be running on this PC.")
+    </MudText>
+
+    @{
+        var state = _state;
+        var community = _community;
+    }
+    <MudText Typo="Typo.body2">
+        <b>@T("Status:")</b>
+        @if (!state.Installed)
+        {
+            <span>@T("not installed")</span>
+        }
+        else if (state.Outdated(EfbInstaller.AppVersion, AppSettings.EfbPort))
+        {
+            <span class="bad">@F("installed (version {0}) – update needed", state.Version ?? "?")</span>
+        }
+        else
+        {
+            <span class="ok">@F("installed (version {0})", state.Version ?? "?")</span>
+        }
+    </MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">
+        <b>@T("Community folder:")</b>
+        @(community ?? T("not found"))
+        @if (AppSettings.CommunityFolder is not null)
+        {
+            <span> (@T("chosen manually"))</span>
+        }
+    </MudText>
+
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+        @if (!state.Installed || state.Outdated(EfbInstaller.AppVersion, AppSettings.EfbPort))
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download"
+                       Disabled="@(_busy || community is null || !Installer.Available)" OnClick="Install">
+                @(state.Installed ? T("Update EFB app") : T("Install EFB app"))
+            </MudButton>
+        }
+        @if (state.Installed)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="_busy" OnClick="Uninstall">@T("Remove EFB app")</MudButton>
+        }
+        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.FolderOpen" Disabled="_busy" OnClick="ChooseFolder">@T("Choose Community folder")</MudButton>
+        @if (AppSettings.CommunityFolder is not null)
+        {
+            <MudButton Variant="Variant.Text" Disabled="_busy" OnClick="ResetFolder">@T("Find automatically")</MudButton>
+        }
+    </MudStack>
+    @if (!Installer.Available)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@T("The EFB package is missing from the installation. Reinstall SkyCareer.")</MudAlert>
+    }
+    <MudText Typo="Typo.caption" Class="mt-2" Style="display:block">
+        @T("MSFS loads add-ons only when it starts: restart the simulator after installing. The app then appears on the EFB as “SkyCareer”. Updates of SkyCareer renew it automatically.")
+    </MudText>
+
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mt-3">
+        <MudNumericField T="int" @bind-Value="_port" Label="@T("Port")" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1024" Max="65535" Style="max-width:140px" />
+        <MudButton Variant="Variant.Outlined" Disabled="@(_busy || _port == AppSettings.EfbPort)" OnClick="SavePort">@T("Save")</MudButton>
+        <MudText Typo="Typo.body2">
+            @if (Server.Port is { } port)
+            {
+                <span class="ok">@F("Server running on 127.0.0.1:{0}", port)</span>
+            }
+            else
+            {
+                <span class="bad">@F("Server not running: {0}", Server.Error ?? "–")</span>
+            }
+        </MudText>
+    </MudStack>
+    <MudText Typo="Typo.caption" Style="display:block">
+        @T("Only change the port if another program uses it. The installed EFB app is updated to the new port; restart the simulator afterwards.")
+    </MudText>
+</MudPaper>
+
+@code {
+    private EfbInstallState _state = EfbInstallState.None;
+    private string? _community;
+    private int _port;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _port = AppSettings.EfbPort;
+        Server.Changed += OnChanged;
+        await RefreshAsync();
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    /// <summary>Reading UserCfg.opt and the package touches the disk: off the UI thread.</summary>
+    private async Task RefreshAsync()
+    {
+        (_community, _state) = await Task.Run(() => (Installer.CommunityFolder, Installer.State));
+    }
+
+    private Task Install() => Do(() => Installer.Install(),
+        T("EFB app installed. Restart MSFS to see it on the EFB."));
+
+    private Task Uninstall() => Do(() => Installer.Uninstall(), T("EFB app removed."));
+
+    private async Task SavePort()
+    {
+        if (_port is < 1024 or > 65535)
+        {
+            Snackbar.Add(T("The port must be between 1024 and 65535."), Severity.Warning);
+            return;
+        }
+        AppSettings.SetEfbPort(_port);
+        Server.Apply();
+        await Do(Installer.UpdateIfInstalled, T("Saved."));
+    }
+
+    private async Task ChooseFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = T("Choose the MSFS 2024 Community folder") };
+        if (_community is not null && Directory.Exists(_community)) dialog.InitialDirectory = _community;
+        bool chosen = System.Windows.Application.Current.Dispatcher.Invoke(() => dialog.ShowDialog() == true);
+        if (!chosen) return;
+        AppSettings.SetCommunityFolder(dialog.FolderName);
+        await RefreshAsync();
+    }
+
+    private async Task ResetFolder()
+    {
+        AppSettings.SetCommunityFolder(null);
+        await RefreshAsync();
+    }
+
+    private async Task Do(Action action, string success)
+    {
+        _busy = true;
+        try
+        {
+            await Task.Run(action);
+            Snackbar.Add(success, Severity.Success);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Snackbar.Add(F("EFB app: {0}", ex.Message), Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+            await RefreshAsync();
+        }
+    }
+
+    public void Dispose() => Server.Changed -= OnChanged;
+}

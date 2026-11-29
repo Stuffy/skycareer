@@ -128,6 +128,15 @@ Catering, cabin cleaning, potable water and lavatory service completed in GSX be
 at most +2 per flight, on passenger flights that reach their destination. Only services requested for the current job
 count; the job card lists them.
 
+### EFB app (MSFS 2024)
+SkyCareer brings an app for the EFB tablet in the cockpit. **Settings → EFB app in the simulator → Install EFB app**
+copies it into the MSFS 2024 Community folder (found from `UserCfg.opt` for Microsoft Store and Steam installs, or chosen
+manually). After restarting the simulator, "SkyCareer" appears on the EFB and shows the tracked job, the departure check,
+load and fuel, live flight data and the landing, and the last settlement. In-flight events can be answered there, and
+"Settle now" works while the settlement waits for GSX. SkyCareer must be running on the same PC: the EFB app shows a page
+the app serves locally on `127.0.0.1:47811` (the port can be changed in the same section). App updates renew the
+installed EFB app automatically.
+
 ### BeyondATC
 BeyondATC has no public interface. "Flight plan (.pln)" saves an MSFS flight plan to `Documents\SkyCareer\Flugplaene`,
 which BeyondATC (VFR › file import) and the EFB can load. For IFR flights BeyondATC uses the current SimBrief OFP directly.
@@ -198,6 +207,9 @@ dotnet ef migrations add <Name> --project src/SkyCareer.Data -o Migrations
 
 The app migrates the database automatically at startup.
 
+The EFB package shell is built with Node (`cd efb; npm install; npm run build`); its output under `efb/package` is
+checked in, so the .NET build needs no Node. The page in `efb/web` is plain HTML/JS and needs no build.
+
 ### Translations
 
 UI texts are written in English in the code (`L.T("…")`, `L.F("…", …)`, in Razor `@T("…")`); the English text is the key.
@@ -215,7 +227,8 @@ the same placeholders.
 | `SkyCareer.Data` | EF Core with SQLite, migrations, OurAirports and GeoNames import |
 | `SkyCareer.Application` | `CareerService` (the only place that changes state), flight automation, logging |
 | `SkyCareer.Integrations.*` | SimBrief, GSX, BeyondATC |
-| `SkyCareer.App` | WPF host with Blazor Hybrid UI (MudBlazor), updater |
+| `SkyCareer.App` | WPF host with Blazor Hybrid UI (MudBlazor), updater, local server for the EFB app |
+| `efb/` | EFB app: the MSFS package shell (`src/`, built output in `package/`) and the page it shows (`web/`) |
 | `content/` | Included aircraft profiles and mission types as JSON |
 
 More architecture and implementation details are in [`CLAUDE.md`](CLAUDE.md).
@@ -240,6 +253,7 @@ The source code is licensed under the [MIT License](LICENSE), except for:
 - `SimConnect.dll` – © Microsoft, part of the MSFS 2024 SDK, only included in the release packages
 - Airport data from [OurAirports](https://ourairports.com/data/) (public domain)
 - City data from [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
+- The EFB app bundles the [MSFS EFB API](https://www.npmjs.com/package/@microsoft/msfs-efb-api) (MIT, © Asobo Studio)
 - Maps with [Leaflet](https://leafletjs.com/); map tiles by Esri, [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and OpenTopoMap (attribution in the map)
 
 SkyCareer is an independent project and not affiliated with Microsoft, Asobo Studio, Navigraph/SimBrief, FSDreamTeam or

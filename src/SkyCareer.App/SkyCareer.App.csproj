@@ -54,4 +54,10 @@
     <None Include="..\..\content\**\*.json" LinkBase="content" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- EFB app: the MSFS package shell (built with Node in efb/, output checked in) and the page the local server serves. -->
+  <ItemGroup>
+    <None Include="..\..\efb\package\**\*" LinkBase="efb\package" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\efb\web\**\*" LinkBase="efb\web" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

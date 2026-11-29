@@ -13,3 +13,6 @@ releases/
 *.db
 *.db-shm
 *.db-wal
+
+# EFB shell build tooling (output under efb/package is checked in)
+efb/node_modules/

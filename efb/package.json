@@ -1,0 +1,13 @@
+{
+  "name": "skycareer-efb",
+  "private": true,
+  "description": "MSFS 2024 EFB shell for SkyCareer. Build output under package/ is checked in, so the .NET build needs no Node.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@microsoft/msfs-efb-api": "1.0.2",
+    "@microsoft/msfs-sdk": "2.3.3",
+    "esbuild": "0.19.12"
+  }
+}

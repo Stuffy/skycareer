@@ -51,6 +51,8 @@ Invoke-Checked dotnet publish src/SkyCareer.App -c Release -r win-x64 --self-con
 # A release without SimConnect would only work in replay mode.
 if (-not (Test-Path (Join-Path $publishDir 'SimConnect.dll'))) { throw "SimConnect.dll fehlt im Build – MSFS 2024 SDK installiert?" }
 if (-not (Test-Path (Join-Path $publishDir 'content\missions'))) { throw "Mitgelieferte Inhalte (content) fehlen im Build." }
+if (-not (Test-Path (Join-Path $publishDir 'efb\package\html_ui\efb_ui\efb_apps\SkyCareerEfb\SkyCareerEfb.js'))) { throw "EFB-App (efb\package) fehlt im Build." }
+if (-not (Test-Path (Join-Path $publishDir 'efb\web\index.html'))) { throw "EFB-Seite (efb\web) fehlt im Build." }
 
 if (-not $PackOnly) {
     Step 'Letztes Release laden (für Delta-Updates)'

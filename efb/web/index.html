@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SkyCareer EFB</title>
+  <link rel="stylesheet" href="efb.css" />
+</head>
+<body>
+  <!-- Served by the SkyCareer app (EfbServer) and shown in the EFB app's iframe in MSFS 2024. -->
+  <div id="app">
+    <header id="header" class="header">
+      <div class="header-main">
+        <div class="header-title" id="h-title">SkyCareer</div>
+        <div class="header-route" id="h-route"></div>
+      </div>
+      <div class="header-side">
+        <div class="header-phase" id="h-phase"></div>
+        <div class="header-light" id="h-light"></div>
+      </div>
+    </header>
+    <div id="notice" class="notice hidden"></div>
+    <div id="event" class="event hidden">
+      <div class="event-title" id="e-title"></div>
+      <div class="event-message" id="e-message"></div>
+      <div class="event-actions">
+        <button id="e-accept" class="btn btn-primary"></button>
+        <button id="e-decline" class="btn"></button>
+        <span class="event-countdown" id="e-countdown"></span>
+      </div>
+    </div>
+    <div id="waiting" class="waiting hidden">
+      <span id="w-text"></span>
+      <button id="w-settle" class="btn btn-primary"></button>
+    </div>
+    <nav id="tabs" class="tabs"></nav>
+    <main id="content" class="content"></main>
+  </div>
+  <script src="efb.js"></script>
+</body>
+</html>

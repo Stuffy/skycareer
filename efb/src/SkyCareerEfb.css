@@ -1,0 +1,59 @@
+.skycareer-efb {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: #10161f;
+  overflow: hidden;
+}
+
+.skycareer-efb-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  visibility: hidden;
+}
+
+.skycareer-efb-waiting {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #e6edf5;
+  font-family: Roboto, sans-serif;
+  text-align: center;
+  padding: 0 40px;
+}
+
+.skycareer-efb-title {
+  font-size: 32px;
+  font-weight: bold;
+  margin-top: 24px;
+}
+
+.skycareer-efb-text {
+  font-size: 20px;
+  margin-top: 12px;
+  color: #9fb0c3;
+}
+
+.skycareer-efb-spinner {
+  width: 48px;
+  height: 48px;
+  border: 5px solid #2a3a4f;
+  border-top-color: #4fa3ff;
+  border-radius: 50%;
+  animation: skycareer-spin 1s linear infinite;
+}
+
+@keyframes skycareer-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}

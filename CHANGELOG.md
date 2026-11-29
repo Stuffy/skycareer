@@ -2,6 +2,14 @@
 
 All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **EFB app for MSFS 2024:** the flight status on the EFB tablet in the cockpit – job, phase, departure check, direct-to
+  and waypoints, load and fuel, flight data and landing, and the last settlement with passenger comments. In-flight
+  events can be accepted or declined there, and "Settle now" works while the settlement waits for GSX. Installed with
+  one click under **Settings → EFB app in the simulator**; app updates renew it automatically.
+
 ## 0.6.1 – 2026-11-26
 
 ### Fixed

@@ -42,6 +42,16 @@ public sealed class AppSettings
 
     public void SetInFlightEvents(bool enabled) => Update(v => v with { InFlightEvents = enabled });
 
+    /// <summary>Port of the local server the EFB app in the sim connects to (127.0.0.1 only).</summary>
+    public int EfbPort => _values.EfbPort is >= 1024 and <= 65535 ? _values.EfbPort : SkyCareer.Application.Efb.EfbPackage.DefaultPort;
+
+    public void SetEfbPort(int port) => Update(v => v with { EfbPort = port });
+
+    /// <summary>MSFS Community folder chosen by the user; null = found automatically from UserCfg.opt.</summary>
+    public string? CommunityFolder => _values.CommunityFolder;
+
+    public void SetCommunityFolder(string? folder) => Update(v => v with { CommunityFolder = string.IsNullOrWhiteSpace(folder) ? null : folder });
+
     public event Action? Changed;
 
     public void SetDebugMode(bool enabled) => Update(v => v with { DebugMode = enabled });
@@ -71,5 +81,7 @@ public sealed class AppSettings
         public bool DebugMode { get; init; }
         public string? Language { get; init; }
         public bool InFlightEvents { get; init; } = true;
+        public int EfbPort { get; init; } = SkyCareer.Application.Efb.EfbPackage.DefaultPort;
+        public string? CommunityFolder { get; init; }
     }
 }

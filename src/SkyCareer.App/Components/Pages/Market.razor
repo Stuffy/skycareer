@@ -1070,15 +1070,7 @@
         return capacity > 0 ? F(" · {0:P0} occupied", (c.Adults + c.Children) / (double)capacity) : "";
     }
 
-    private static string OutcomeText(FlightOutcome o) => o switch
-    {
-        FlightOutcome.Completed => T("Successful"),
-        FlightOutcome.Late => T("Late"),
-        FlightOutcome.Diverted => T("Not at destination"),
-        FlightOutcome.Crashed => T("Crashed"),
-        FlightOutcome.Failed => T("Cancelled"),
-        _ => o.ToString()
-    };
+    private static string OutcomeText(FlightOutcome o) => MissionTexts.Outcome(o);
 
     public override void Dispose()
     {

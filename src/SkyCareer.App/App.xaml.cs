@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor.Services;
 using SkyCareer.App.Services;
+using SkyCareer.App.Services.Efb;
 using Microsoft.Extensions.Logging;
 using SkyCareer.Application;
 using SkyCareer.Application.Logging;
@@ -87,6 +88,9 @@ public partial class App : System.Windows.Application
         services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(60) });
         services.AddSingleton<SimBriefClient>();
         services.AddSingleton<SimBriefCatalogService>();
+        services.AddSingleton<EfbStatusBuilder>();
+        services.AddSingleton<EfbServer>();
+        services.AddSingleton<EfbInstaller>();
 
         var dbPath = SkyCareerDb.DefaultPath;
         Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
@@ -102,6 +106,10 @@ public partial class App : System.Windows.Application
         // Created eagerly so flights are armed, started and settled whichever page is open.
         _services.GetRequiredService<DepartureCoordinator>();
         _services.GetRequiredService<GsxReceiptWatcher>();
+        // The EFB app in the sim reads the flight status from this local server.
+        _services.GetRequiredService<EfbServer>().Apply();
+        var efb = _services.GetRequiredService<EfbInstaller>();
+        _ = Task.Run(efb.UpdateIfInstalled);
 
         // Closing the main window ends the app even if another window (e.g. WebView dev tools) is still open.
         ShutdownMode = ShutdownMode.OnMainWindowClose;

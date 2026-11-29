@@ -1,3 +1,4 @@
+using SkyCareer.Domain.Career;
 using SkyCareer.Domain.World;
 using SkyCareer.Localization;
 using SkyCareer.Missions;
@@ -82,6 +83,16 @@ public static class MissionTexts
         Light.Yellow => "sc-light sc-light-yellow",
         Light.Red => "sc-light sc-light-red",
         _ => "sc-light sc-light-unknown"
+    };
+
+    public static string Outcome(FlightOutcome o) => o switch
+    {
+        FlightOutcome.Completed => L.T("Successful"),
+        FlightOutcome.Late => L.T("Late"),
+        FlightOutcome.Diverted => L.T("Not at destination"),
+        FlightOutcome.Crashed => L.T("Crashed"),
+        FlightOutcome.Failed => L.T("Cancelled"),
+        _ => o.ToString()
     };
 
     public static string LightText(Light light) => light switch

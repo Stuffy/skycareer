@@ -24,6 +24,11 @@ public static class PassengerComfort
     public const double ComfortBankDeg = 25;
     /// <summary>Sustained sink rate up to this is comfortable; the descent score reaches 0 at twice the rate.</summary>
     public const double ComfortSinkFpm = 2500;
+    /// <summary>
+    /// The same for the cabin of a pressurized aircraft: airliner cabins descend at 300–500 ft/min even when the
+    /// aircraft sinks at 3000–4000 ft/min, so passengers feel the cabin, not the vertical speed.
+    /// </summary>
+    public const double ComfortCabinSinkFpm = 600;
     /// <summary>An aspect at or above this is praised, below <see cref="Poor"/> complained about.</summary>
     public const int Good = 90, Poor = 60;
 
@@ -32,7 +37,9 @@ public static class PassengerComfort
         double gLimit = Math.Min(rule.MaxGForce, 1.5);
         double g = 100 - Math.Max(0, stats.SustainedG - gLimit) * 200 - Math.Min(40, stats.GExcursionSeconds * 2);
         double bank = 100 - Math.Max(0, stats.SustainedBankDeg - ComfortBankDeg) * (100 / ComfortBankDeg) - Math.Min(30, stats.SteepBankSeconds * 0.5);
-        double descent = 100 - Math.Max(0, stats.SustainedSinkFpm - ComfortSinkFpm) * (100 / ComfortSinkFpm) - Math.Min(30, stats.HighSinkSeconds * 0.5);
+        double descent = stats.Pressurized
+            ? 100 - Math.Max(0, stats.SustainedCabinSinkFpm - ComfortCabinSinkFpm) * (100 / ComfortCabinSinkFpm) - Math.Min(30, stats.HighCabinSinkSeconds * 0.5)
+            : 100 - Math.Max(0, stats.SustainedSinkFpm - ComfortSinkFpm) * (100 / ComfortSinkFpm) - Math.Min(30, stats.HighSinkSeconds * 0.5);
         double landing = FlightScorer.Landing(rule, r);
         g = Math.Clamp(g, 0, 100);
         bank = Math.Clamp(bank, 0, 100);

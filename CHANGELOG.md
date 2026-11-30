@@ -10,6 +10,11 @@ All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://
   events can be accepted or declined there, and "Settle now" works while the settlement waits for GSX. Installed with
   one click under **Settings → EFB app in the simulator**; app updates renew it automatically.
 
+### Changed
+- **Passenger comfort in pressurized aircraft:** in a jet or turboprop with a pressurized cabin the descent is now rated
+  by how fast the cabin descends (comfortable up to 600 ft/min), not by the aircraft's vertical speed. A normal
+  3000–4000 fpm jet descent no longer ruins the comfort rating. Unpressurized aircraft are rated as before.
+
 ## 0.6.1 – 2026-11-26
 
 ### Fixed

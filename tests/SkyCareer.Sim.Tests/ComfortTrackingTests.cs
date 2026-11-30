@@ -75,6 +75,39 @@ public class ComfortTrackingTests
     }
 
     [Fact]
+    public void A_pressurized_cabin_is_rated_by_its_own_sink_rate()
+    {
+        // A jet climbs to FL250 with the cabin at 6000 ft, then descends at 4000 fpm while the cabin follows at 500 fpm.
+        var flight = new SyntheticFlight()
+            .Hold(5, t => t with { AnyEngineRunning = true, ParkingBrake = false, GroundSpeedKt = 15, CabinAltitudeFt = 0 })
+            .Hold(10, t => t with { GroundSpeedKt = 120 })
+            .Hold(500, t => t with { OnGround = false, GroundSpeedKt = 300, VerticalSpeedFpm = 3000 });
+        double cabin = 6000;
+        for (int i = 0; i < 300; i++)
+        {
+            cabin -= 500 / 60.0;
+            double c = cabin;
+            flight.Hold(1, t => t with { VerticalSpeedFpm = -4000, CabinAltitudeFt = c });
+        }
+
+        var stats = Run(flight.Samples).Summarize().Comfort!;
+        Assert.True(stats.Pressurized);
+        Assert.Equal(4000, stats.SustainedSinkFpm);
+        Assert.Equal(500, stats.SustainedCabinSinkFpm, 0);
+        Assert.Equal(0, stats.HighCabinSinkSeconds);
+
+        // Without cabin altitude (old recordings, unpressurized types) the cabin is never pressurized.
+        Assert.False(Run(SyntheticFlight.Standard().Samples).Summarize().Comfort!.Pressurized);
+        // A cabin that follows the aircraft (no pressurization modelled) isn't either.
+        var open = new SyntheticFlight()
+            .Hold(5, t => t with { AnyEngineRunning = true, ParkingBrake = false, GroundSpeedKt = 15 })
+            .Hold(10, t => t with { GroundSpeedKt = 120 })
+            .Hold(400, t => t with { OnGround = false, GroundSpeedKt = 300, VerticalSpeedFpm = 3000, CabinAltitudeFt = 0 });
+        var samples = open.Samples.Select(t => t with { CabinAltitudeFt = t.AltitudeFt }).ToList();
+        Assert.False(Run(samples).Summarize().Comfort!.Pressurized);
+    }
+
+    [Fact]
     public void A_flight_that_never_left_the_ground_has_no_comfort_data()
     {
         var taxi = new SyntheticFlight().Hold(60, t => t with { AnyEngineRunning = true, ParkingBrake = false, GroundSpeedKt = 15 });

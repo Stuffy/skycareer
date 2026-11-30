@@ -70,6 +70,19 @@ public class VarietyTests
     }
 
     [Fact]
+    public void Pressurized_aircraft_are_rated_by_the_cabin_sink_rate()
+    {
+        // A jet descent at 4000 fpm: harsh for an unpressurized cabin, unnoticed with the cabin at 500 fpm.
+        var jet = Gentle with { SustainedSinkFpm = 4000, HighSinkSeconds = 300 };
+        Assert.True(Settle("charter", 4, jet).Comfort!.Descent < 20);
+        Assert.Equal(100, Settle("charter", 4, jet with { Pressurized = true, SustainedCabinSinkFpm = 500 }).Comfort!.Descent);
+
+        // A cabin dumped at 1500 ft/min is felt.
+        var dump = jet with { Pressurized = true, SustainedCabinSinkFpm = 1500, HighCabinSinkSeconds = 120 };
+        Assert.Equal(0, Settle("charter", 4, dump).Comfort!.Descent);
+    }
+
+    [Fact]
     public void Very_comfortable_flights_earn_a_tip()
     {
         Assert.Equal(0m, FlightSettlement.TipShare(89));

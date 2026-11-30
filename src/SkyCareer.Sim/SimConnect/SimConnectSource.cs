@@ -181,6 +181,7 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
         Add("AMBIENT VISIBILITY", "meters");
         Add("ZULU TIME", "seconds");
         Add("ZULU DAY OF YEAR", "number");
+        Add("PRESSURIZATION CABIN ALTITUDE", "feet");
         Add("TITLE", null!, SIMCONNECT_DATATYPE.STRING256);
         sc.RegisterDataDefineStruct<RawTelemetry>(Definition.Telemetry);
     }
@@ -465,6 +466,7 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
             ZuluSeconds = r.ZuluSeconds,
             // A day of 0 means the variable wasn't delivered; without it there is no day or night.
             ZuluDayOfYear = r.ZuluDayOfYear >= 1 ? r.ZuluDayOfYear : null,
+            CabinAltitudeFt = r.CabinAltitudeFt,
             AircraftTitle = r.Title ?? ""
         };
     }
@@ -574,7 +576,7 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
         public double OnGround, ParkingBrake, Eng1, Eng2, Eng3, Eng4;
         public double FuelLb, TotalWeightLb, EmptyWeightLb, TouchdownFps, SimRate, Slew, Overspeed, Stall;
         public double HeadingMagnetic, TrackTrue, HeadingTrue;
-        public double Bank, Pitch, WindKt, WindDirection, VisibilityM, ZuluSeconds, ZuluDayOfYear;
+        public double Bank, Pitch, WindKt, WindDirection, VisibilityM, ZuluSeconds, ZuluDayOfYear, CabinAltitudeFt;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Title;
     }
 

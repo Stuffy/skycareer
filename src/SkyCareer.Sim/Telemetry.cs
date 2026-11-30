@@ -49,6 +49,8 @@ public sealed record Telemetry
     /// <summary>The sim's UTC time (seconds since midnight) and day of the year: the sim's date, not the real one.</summary>
     public double? ZuluSeconds { get; init; }
     public double? ZuluDayOfYear { get; init; }
+    /// <summary>Cabin pressure altitude in feet (<c>PRESSURIZATION CABIN ALTITUDE</c>); null in old recordings.</summary>
+    public double? CabinAltitudeFt { get; init; }
 
     /// <summary>What a landing right now would be flown in (night, visibility, crosswind); null fields where data is missing.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

@@ -11,6 +11,13 @@ public sealed record ComfortStats
     public const double SteepBankDeg = 30;
     /// <summary>Sink rate beyond this (ft/min) counts into <see cref="HighSinkSeconds"/>.</summary>
     public const double HighSinkFpm = 3000;
+    /// <summary>Cabin sink rate beyond this (ft/min) counts into <see cref="HighCabinSinkSeconds"/>.</summary>
+    public const double HighCabinSinkFpm = 900;
+    /// <summary>
+    /// The cabin counts as pressurized once, above <see cref="PressurizedAboveFt"/>, the cabin altitude is at least
+    /// <see cref="PressurizedMarginFt"/> below the aircraft's (and above 0, which an aircraft without the variable reports).
+    /// </summary>
+    public const double PressurizedAboveFt = 12000, PressurizedMarginFt = 4000;
     /// <summary>G outside this band counts into <see cref="GExcursionSeconds"/>.</summary>
     public const double MinComfortG = 0.6, MaxComfortG = 1.4;
 
@@ -23,6 +30,14 @@ public sealed record ComfortStats
     public double SustainedSinkFpm { get; init; }
     public double HighSinkSeconds { get; init; }
     public double MaxClimbFpm { get; init; }
+    /// <summary>
+    /// The cabin was pressurized in flight: passengers then feel the cabin's sink rate, not the aircraft's. False for
+    /// unpressurized aircraft, models without a pressurization system and recordings without cabin altitude.
+    /// </summary>
+    public bool Pressurized { get; init; }
+    /// <summary>Highest cabin sink rate held for 5 s, ft/min as a positive number; only meaningful when <see cref="Pressurized"/>.</summary>
+    public double SustainedCabinSinkFpm { get; init; }
+    public double HighCabinSinkSeconds { get; init; }
     public double SustainedG { get; init; } = 1;
     public double GExcursionSeconds { get; init; }
 }

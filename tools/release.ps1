@@ -29,7 +29,14 @@ $publishDir = Join-Path $root 'publish'
 $releaseDir = Join-Path $root 'releases'
 
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
-function Invoke-Checked { & $args[0] $args[1..($args.Count - 1)]; if ($LASTEXITCODE -ne 0) { throw "Fehlgeschlagen: $($args -join ' ')" } }
+# The error names the failed command; the GitHub token is masked so it never ends up in logs.
+function Invoke-Checked {
+    & $args[0] $args[1..($args.Count - 1)]
+    if ($LASTEXITCODE -ne 0) {
+        $command = ($args | ForEach-Object { if ($token -and "$_" -eq $token) { '***' } else { $_ } }) -join ' '
+        throw "Fehlgeschlagen: $command"
+    }
+}
 
 $repoUrl = ([xml](Get-Content (Join-Path $root 'Directory.Build.props'))).Project.PropertyGroup.SkyCareerRepoUrl
 if (-not $repoUrl -or $repoUrl -match 'OWNER') { throw "SkyCareerRepoUrl in Directory.Build.props ist nicht gesetzt." }

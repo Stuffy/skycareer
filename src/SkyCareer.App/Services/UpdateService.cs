@@ -53,6 +53,8 @@ public sealed class UpdateService : IDisposable
     public string CurrentVersion { get; }
     public UpdateStatus Status { get; private set; } = UpdateStatus.Disabled;
     public string? AvailableVersion { get; private set; }
+    /// <summary>Markdown release notes of the available version, when the release carries them.</summary>
+    public string? AvailableNotes { get; private set; }
     public int Progress { get; private set; }
     public string? Error { get; private set; }
     public DateTime? LastCheckUtc { get; private set; }
@@ -100,6 +102,8 @@ public sealed class UpdateService : IDisposable
             }
 
             AvailableVersion = info.TargetFullRelease.Version.ToString();
+            // Release notes from the feed (vpk pack --releaseNotes, see tools/release.ps1); empty for older releases.
+            AvailableNotes = string.IsNullOrWhiteSpace(info.TargetFullRelease.NotesMarkdown) ? null : info.TargetFullRelease.NotesMarkdown;
             Progress = 0;
             Set(UpdateStatus.Downloading);
             await _manager.DownloadUpdatesAsync(info, p =>

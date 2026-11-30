@@ -41,6 +41,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\SkyCareer.ico" />
+    <!-- Shown in the changelog pop-up (ChangelogService). -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" />
   </ItemGroup>
 
   <!-- WPF's implicit usings leave these out. -->

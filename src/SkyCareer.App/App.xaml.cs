@@ -81,6 +81,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<GsxReceiptWatcher>();
         services.AddSingleton<DepartureCoordinator>();
         services.AddSingleton<UpdateService>();
+        services.AddSingleton<ChangelogService>();
         services.AddSingleton(settings);
         services.AddSingleton<Diagnostics>();
         services.AddSingleton<IAirportIlsLookup, SimIlsLookup>();

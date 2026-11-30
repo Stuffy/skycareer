@@ -84,6 +84,7 @@
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!Updates.CanRestartNow)" OnClick="RestartForUpdate">@T("Restart and install")</MudButton>
             }
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.NewReleases" OnClick="ShowChangelog">@T("What's new?")</MudButton>
             @if (!string.IsNullOrEmpty(Updates.RepoUrl))
             {
                 <MudButton Variant="Variant.Text" Href="@($"{Updates.RepoUrl}/releases")" Target="_blank">@T("All versions")</MudButton>
@@ -130,6 +131,12 @@
 }
 
 @code {
+    [Inject] private IDialogService Dialogs { get; set; } = default!;
+    [Inject] private ChangelogService Changelog { get; set; } = default!;
+
+    private Task ShowChangelog() => ChangelogDialog.ShowAsync(Dialogs, T("Changelog"), Changelog.All,
+        string.IsNullOrEmpty(Updates.RepoUrl) ? null : $"{Updates.RepoUrl}/releases");
+
     private Career? _career;
     private string? _simBriefUser;
     private int _airportCount;

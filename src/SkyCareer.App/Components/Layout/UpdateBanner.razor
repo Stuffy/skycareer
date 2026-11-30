@@ -2,6 +2,8 @@
 @inject UpdateService Updates
 @inject FlightMonitorService Monitor
 @inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@using SkyCareer.Application.Changelog
 
 @if (Updates.Status == UpdateStatus.Ready && _dismissed != Updates.AvailableVersion)
 {
@@ -16,7 +18,11 @@
             {
                 <MudText Typo="Typo.body2">@T("Will be installed after the flight (or when the app closes).")</MudText>
             }
-            @if (Updates.ReleaseUrl is { } url)
+            @if (Updates.AvailableNotes is not null)
+            {
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ShowNotes">@T("What's new?")</MudButton>
+            }
+            else if (Updates.ReleaseUrl is { } url)
             {
                 <MudLink Href="@url" Target="_blank" Typo="Typo.body2">@T("What's new?")</MudLink>
             }
@@ -46,6 +52,10 @@
     }
 
     private void Dismiss() => _dismissed = Updates.AvailableVersion;
+
+    // The downloaded version's notes come from the release feed: the embedded changelog doesn't know them yet.
+    private Task ShowNotes() => ChangelogDialog.ShowAsync(Dialogs, F("What's new in {0}", Updates.AvailableVersion),
+        ChangelogParser.Parse(Updates.AvailableNotes ?? ""), Updates.ReleaseUrl);
 
     private void Restart()
     {

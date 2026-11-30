@@ -52,6 +52,11 @@ public sealed class AppSettings
 
     public void SetCommunityFolder(string? folder) => Update(v => v with { CommunityFolder = string.IsNullOrWhiteSpace(folder) ? null : folder });
 
+    /// <summary>App version the changelog pop-up was last shown for (or the first start was seen with); null on a fresh install or before this setting existed.</summary>
+    public string? LastSeenVersion => _values.LastSeenVersion;
+
+    public void SetLastSeenVersion(string version) => Update(v => v with { LastSeenVersion = version });
+
     public event Action? Changed;
 
     public void SetDebugMode(bool enabled) => Update(v => v with { DebugMode = enabled });
@@ -83,5 +88,6 @@ public sealed class AppSettings
         public bool InFlightEvents { get; init; } = true;
         public int EfbPort { get; init; } = SkyCareer.Application.Efb.EfbPackage.DefaultPort;
         public string? CommunityFolder { get; init; }
+        public string? LastSeenVersion { get; init; }
     }
 }

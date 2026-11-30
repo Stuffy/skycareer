@@ -10,6 +10,8 @@ All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://
   events can be accepted or declined there, and "Settle now" works while the settlement waits for GSX. Installed with
   one click under **Settings → EFB app in the simulator**; app updates renew it automatically.
   The page keeps the selected tab, no longer reloads every 30 seconds, and symbols like °, € and arrows show correctly.
+- **What's new in the app:** the changelog opens as a pop-up from **Settings → Updates → What's new?** and from the
+  update banner, and shows itself once after an update with everything that changed since the last start.
 
 ### Changed
 - **Passenger comfort in pressurized aircraft:** in a jet or turboprop with a pressurized cabin the descent is now rated

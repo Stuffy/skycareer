@@ -3,6 +3,7 @@
   Builds, packs and publishes a SkyCareer release to GitHub Releases (Velopack).
 
 .EXAMPLE
+  tools/release.ps1 -Version 0.2.0                # release notes = the "## 0.2.0" section of CHANGELOG.md
   tools/release.ps1 -Version 0.2.0 -Notes notes.md
   tools/release.ps1 -Version 0.2.0 -PackOnly      # build the installer locally, upload nothing
 
@@ -36,6 +37,24 @@ $token = $env:SKYCAREER_GH_TOKEN
 if (-not $PackOnly -and -not $token) { throw "Umgebungsvariable SKYCAREER_GH_TOKEN fehlt." }
 if ($Notes -and -not (Test-Path $Notes)) { throw "Release-Notes $Notes nicht gefunden." }
 if (-not $PackOnly -and (git status --porcelain)) { throw "Es gibt nicht committete Änderungen – erst committen." }
+
+# Without -Notes the version's CHANGELOG section becomes the release notes; the app's update banner shows them.
+if (-not $Notes) {
+    $lines = Get-Content (Join-Path $root 'CHANGELOG.md') -Encoding UTF8
+    $start = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match "^## \[?v?$([regex]::Escape($Version))\b") { $start = $i + 1; break }
+    }
+    if ($start -lt 0) { throw "CHANGELOG.md hat keinen Abschnitt '## $Version' – 'Unreleased' umbenennen?" }
+    $end = $lines.Count
+    for ($i = $start; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^## ') { $end = $i; break }
+    }
+    $section = ($lines[$start..($end - 1)] -join "`n").Trim()
+    if (-not $section) { throw "Der Abschnitt '## $Version' in CHANGELOG.md ist leer." }
+    $Notes = Join-Path ([IO.Path]::GetTempPath()) "skycareer-notes-$Version.md"
+    [IO.File]::WriteAllText($Notes, $section, [Text.UTF8Encoding]::new($false))
+}
 
 Step 'Werkzeuge'
 Invoke-Checked dotnet tool restore

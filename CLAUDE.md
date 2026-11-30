@@ -132,6 +132,7 @@ Dependency direction: `Domain` ← `Sim`, `Missions`, `Data`, `Integrations.*` �
 - `Program.Main` (`StartupObject`) must call `VelopackApp.Build().Run()` before WPF starts.
 - Pack ID is `SkyCareerApp`, **not** `SkyCareer`: Velopack installs to `%LOCALAPPDATA%\<packId>` and deletes it on uninstall, and the careers DB lives in `%LOCALAPPDATA%\SkyCareer`.
 - `UpdateService` is disabled unless installed by Velopack (dev builds show "Entwicklungsversion"). It checks 10 s after start and every 6 h, downloads in the background, refuses to restart during a tracked flight (`CanRestartNow`) and applies a downloaded update on exit (`App.OnExit` → `ApplyOnExit`).
+- Changelog pop-up: `CHANGELOG.md` is embedded in the app (`ChangelogService`) and parsed by `Application/Changelog/ChangelogParser` (`## version – date`, `### group`, `- item` with indented continuation lines; items are inline markdown rendered by `InlineHtml`, which HTML-encodes first). `Components/ChangelogDialog` opens from Settings → Updates and, with the downloaded version's notes (`UpdateService.AvailableNotes` = Velopack's `NotesMarkdown`), from the update banner. `MainLayout` shows it once per version after an update (`WhatsNew.AfterStart`, `AppSettings.LastSeenVersion`; never in dev builds). `release.ps1` without `-Notes` passes the version's CHANGELOG section as `--releaseNotes` and fails when there is none, so rename "Unreleased" before releasing.
 
 ## Conventions and pitfalls
 

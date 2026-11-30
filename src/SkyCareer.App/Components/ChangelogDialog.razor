@@ -1,0 +1,75 @@
+@using SkyCareer.Application.Changelog
+
+@* The changelog as a pop-up. Content is English (CHANGELOG.md); only the dialog itself is translated. *@
+<MudDialog>
+    <DialogContent>
+        <div class="changelog">
+            @if (Releases.Count == 0)
+            {
+                <MudText Typo="Typo.body2">@T("No changes recorded.")</MudText>
+            }
+            @foreach (var release in Releases)
+            {
+                @if (release.Version is not null || release.Title.Length > 0)
+                {
+                    <MudText Typo="Typo.h6" Class="mt-2">@Heading(release)</MudText>
+                }
+                @foreach (var group in release.Groups)
+                {
+                    @if (group.Title is { } title)
+                    {
+                        <MudText Typo="Typo.subtitle2" Class="mt-2" Color="Color.Primary">@title</MudText>
+                    }
+                    <ul>
+                        @foreach (var item in group.Items)
+                        {
+                            <li>@((MarkupString)ChangelogParser.InlineHtml(item))</li>
+                        }
+                    </ul>
+                }
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        @if (MoreUrl is { } url)
+        {
+            <MudButton Variant="Variant.Text" Href="@url" Target="_blank">@T("All versions")</MudButton>
+        }
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Close">@T("Close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<style>
+    .changelog { max-height: 60vh; overflow-y: auto; padding-right: 8px; }
+    .changelog ul { margin: 4px 0 8px 0; padding-left: 20px; }
+    .changelog li { margin-bottom: 6px; line-height: 1.45; font-size: 0.875rem; }
+    .changelog code { font-size: 0.8rem; padding: 0 3px; border-radius: 3px; background: rgba(255,255,255,0.08); }
+</style>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public IReadOnlyList<ChangelogRelease> Releases { get; set; } = [];
+
+    /// <summary>Link to all releases on GitHub; null hides it.</summary>
+    [Parameter] public string? MoreUrl { get; set; }
+
+    private static string Heading(ChangelogRelease r) =>
+        r.Version is null ? r.Title : r.Date is null ? r.Version.ToString() : $"{r.Version} · {r.Date}";
+
+    private void Close() => Dialog.Close();
+
+    /// <summary>Opens the dialog; shared by Settings, the update banner and the pop-up after an update.</summary>
+    public static Task<IDialogReference> ShowAsync(IDialogService dialogs, string title,
+        IReadOnlyList<ChangelogRelease> releases, string? moreUrl)
+    {
+        var parameters = new DialogParameters<ChangelogDialog>
+        {
+            { d => d.Releases, releases },
+            { d => d.MoreUrl, moreUrl },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, CloseButton = true };
+        return dialogs.ShowAsync<ChangelogDialog>(title, parameters, options);
+    }
+}

@@ -4,6 +4,9 @@
 @inject NavigationManager Nav
 @inject GsxCoordinator Gsx
 @inject AppSettings Settings
+@inject UpdateService Updates
+@inject ChangelogService Changelog
+@inject IDialogService Dialogs
 
 <MudThemeProvider IsDarkMode="true" />
 <MudPopoverProvider />
@@ -98,6 +101,35 @@ else
     {
         Career.Changed += OnCareerChanged;
         Settings.Changed += OnCareerChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await ShowWhatsNewAsync();
+    }
+
+    /// <summary>Once per version: the changelog sections since the last start, after an update of the installed app.</summary>
+    private async Task ShowWhatsNewAsync()
+    {
+        try
+        {
+            var current = Updates.CurrentVersion;
+            if (Settings.LastSeenVersion == current || !Version.TryParse(current, out var version)) return;
+            var lastSeen = Settings.LastSeenVersion;
+            // Stored before showing, so a crash in the dialog doesn't bring it back at every start.
+            Settings.SetLastSeenVersion(current);
+            // Development builds change their version with every bump; no pop-ups there.
+            if (Updates.Status == UpdateStatus.Disabled) return;
+            bool existingUser = lastSeen is null && (await Career.ListCareersAsync()).Count > 0;
+            var releases = SkyCareer.Application.Changelog.WhatsNew.AfterStart(Changelog.All, lastSeen, version, existingUser);
+            if (releases.Count == 0) return;
+            await ChangelogDialog.ShowAsync(Dialogs, F("What's new in {0}", current), releases,
+                string.IsNullOrEmpty(Updates.RepoUrl) ? null : $"{Updates.RepoUrl}/releases");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Changelog", "What's new pop-up failed", ex);
+        }
     }
 
     // Re-render when a career is selected or left so the selection screen and the app swap.

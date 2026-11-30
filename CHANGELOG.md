@@ -2,7 +2,7 @@
 
 All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.7.0 – 2026-11-30
 
 ### Added
 - **EFB app for MSFS 2024:** the flight status on the EFB tablet in the cockpit – job, phase, departure check, direct-to

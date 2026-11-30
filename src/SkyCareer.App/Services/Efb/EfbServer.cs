@@ -107,6 +107,10 @@ public sealed class EfbServer : IAsyncDisposable
                     response.Headers["Access-Control-Allow-Headers"] = "Content-Type";
                     response.StatusCode = 204;
                     break;
+                case ("GET", "/api/ping"):
+                    // The EFB shell's fallback confirmation that the page in its iframe came from this app.
+                    response.StatusCode = 204;
+                    break;
                 case ("GET", "/api/status"):
                     await WriteJsonAsync(response, await _status.BuildAsync().ConfigureAwait(false)).ConfigureAwait(false);
                     break;
@@ -138,8 +142,25 @@ public sealed class EfbServer : IAsyncDisposable
                     response.StatusCode = 204;
                     break;
                 }
+                case ("POST", "/api/tab"):
+                {
+                    var body = await ReadBodyAsync<TabRequest>(request).ConfigureAwait(false);
+                    response.StatusCode = body is not null && _status.SelectTab(body.Tab) ? 204 : 400;
+                    break;
+                }
+                case ("POST", "/api/hello"):
+                {
+                    // The page reports each (re)load with the reason the shell gave, so the log shows why it reloads.
+                    var body = await ReadBodyAsync<HelloRequest>(request).ConfigureAwait(false);
+                    AppLog.Info("EFB", $"EFB page loaded ({Trim(body?.Reason)}, {Trim(body?.Agent)})");
+                    response.StatusCode = 204;
+                    break;
+                }
                 case ("GET", "/" or "/efb"):
                     response.Redirect("/efb/");
+                    break;
+                case ("GET", _) when path.StartsWith("/efb/fonts/", StringComparison.Ordinal):
+                    await WriteFontAsync(response, path["/efb/fonts/".Length..]).ConfigureAwait(false);
                     break;
                 case ("GET", _) when path.StartsWith("/efb/", StringComparison.Ordinal):
                     await WriteFileAsync(response, path["/efb/".Length..]).ConfigureAwait(false);
@@ -199,6 +220,36 @@ public sealed class EfbServer : IAsyncDisposable
         await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Coherent GT has no system font fallback, and MSFS' own Roboto lacks ·, →, °, € and –. The page therefore loads
+    /// the user's Windows UI font from here (nothing is shipped; the font never leaves this PC).
+    /// </summary>
+    private static async Task WriteFontAsync(HttpListenerResponse response, string name)
+    {
+        string[] candidates = name switch
+        {
+            "regular.ttf" => ["segoeui.ttf", "arial.ttf"],
+            "semibold.ttf" => ["seguisb.ttf", "segoeuib.ttf", "arialbd.ttf"],
+            "bold.ttf" => ["segoeuib.ttf", "arialbd.ttf"],
+            _ => []
+        };
+        var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        var file = candidates.Select(c => Path.Combine(fonts, c)).FirstOrDefault(File.Exists);
+        if (file is null)
+        {
+            response.StatusCode = 404;
+            return;
+        }
+        response.ContentType = "font/ttf";
+        response.Headers["Cache-Control"] = "max-age=86400";
+        var bytes = await File.ReadAllBytesAsync(file).ConfigureAwait(false);
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+    }
+
+    private static string Trim(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? "–" : text.Length > 120 ? text[..120] : text.ReplaceLineEndings(" ");
+
     public async ValueTask DisposeAsync()
     {
         var loop = _loop;
@@ -209,4 +260,8 @@ public sealed class EfbServer : IAsyncDisposable
     private sealed record EventDecision(bool Accept);
 
     private sealed record SettleRequest(Guid ContractId);
+
+    private sealed record TabRequest(string? Tab);
+
+    private sealed record HelloRequest(string? Reason, string? Agent);
 }

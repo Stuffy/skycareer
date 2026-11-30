@@ -100,6 +100,26 @@ public sealed class EfbPackageTests : IDisposable
     }
 
     [Fact]
+    public void A_changed_shell_makes_the_package_outdated_at_the_same_version()
+    {
+        var community = Community();
+        var source = Source();
+        EfbPackage.Install(source, community, "0.7.0", 47811);
+
+        var unchanged = EfbPackage.ReadState(community, source);
+        Assert.True(unchanged.Current);
+        Assert.False(unchanged.Outdated("0.7.0", 47811));
+
+        File.WriteAllText(Path.Combine(AppDir(source), EfbPackage.AppName + ".css"), ".b{}");
+        var changed = EfbPackage.ReadState(community, source);
+        Assert.False(changed.Current);
+        Assert.True(changed.Outdated("0.7.0", 47811));
+
+        EfbPackage.Install(source, community, "0.7.0", 47811);
+        Assert.True(EfbPackage.ReadState(community, source).Current);
+    }
+
+    [Fact]
     public void Reinstalling_replaces_the_package_and_uninstall_removes_it()
     {
         var community = Community();

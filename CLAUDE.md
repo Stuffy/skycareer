@@ -65,7 +65,15 @@ Dependency direction: `Domain` ← `Sim`, `Missions`, `Data`, `Integrations.*` �
   - `@microsoft/msfs-sdk` is mapped to MSFS' global `msfssdk`.
   - The built output is **checked in**: `dotnet build`/`release.ps1` copy `efb/package` and `efb/web` (csproj `None` items) without Node.
   - After changing the shell, rebuild it and commit the output.
-- **Talking to the app:** the page posts `skycareer-ready` / `skycareer-lost` to the shell. The shell reloads the iframe with backoff until the page confirms itself, because `load` also fires for error documents.
+- **Talking to the app:**
+  - The page posts `skycareer-ready` / `skycareer-lost` to the shell as **plain strings**; Coherent GT didn't deliver object messages, so the shell never saw "ready" and reloaded every 30 s (log 2026-11-30). The shell accepts strings, objects and JSON text, and also confirms a loaded page with its own XHR to `GET /api/ping`. `skycareer-lost` is sent after 30 failed polls.
+  - The shell reloads the iframe with backoff until the page confirms itself, because `load` also fires for error documents.
+  - The iframe URL carries the reason as `?r=open|openN|retry|lost`. `openN` means MSFS rebuilt the view.
+  - The page reports it via `POST /api/hello`, which is logged as "EFB page loaded (…)".
+- **Selected tab:** the selected tab lives in the app, not the page: `POST /api/tab` → `EfbStatusBuilder.SelectTab`, and `EfbStatus.Tab` returns it. Reloads therefore keep the pilot's tab.
+- **Fonts:** Coherent GT has no system font fallback, and MSFS' own Roboto lacks `·`, `→`, `°`, `€` and `–` (they showed as white boxes).
+  - `efb.css` uses the family `SkyCareerUI` with `@font-face` rules on `/efb/fonts/{regular,semibold,bold}.ttf`.
+  - `EfbServer` serves the user's own Windows Segoe UI from `%WINDIR%\Fonts` (Arial as fallback), so nothing is shipped.
 - **Port:** the built JS contains `SKYCAREER_PORT=%%SKYCAREER_PORT%%`. The installer replaces the placeholder with `AppSettings.EfbPort` (default 47811) and `EfbPackage.ReadState` reads the port back from the installed JS.
 - **`App/Services/Efb/EfbServer`:**
   - Runs an `HttpListener` on `127.0.0.1` and `localhost` (no admin rights needed) and is started in `App.OnStartup`; `Apply()` restarts it on a port change.
@@ -79,7 +87,7 @@ Dependency direction: `Domain` ← `Sim`, `Missions`, `Data`, `Integrations.*` �
   - The Community folder is `AppSettings.CommunityFolder`, otherwise `InstalledPackagesPath` + `\Community` from `UserCfg.opt`. Store: `%LOCALAPPDATA%\Packages\Microsoft.Limitless_8wekyb3d8bbwe\LocalCache\UserCfg.opt`; Steam: `%APPDATA%\Microsoft Flight Simulator 2024\UserCfg.opt`.
   - It installs to `Community\skycareer-efb`, building in a temporary folder first.
   - html_ui-only packages need no fspackagetool. `layout.json` lists every file except layout/manifest (forward-slash `path`, `size`, `date` = FILETIME UTC). `manifest.json` uses `content_type` MISC, `package_version` = app version and a 20-digit `total_package_size`.
-  - At startup `UpdateIfInstalled` renews an installed package whose version or port differs (it never installs on its own).
+  - At startup `UpdateIfInstalled` renews an installed package whose version or port differs, or whose files differ from the shipped shell (`EfbInstallState.Current`, so a rebuilt shell also arrives in dev builds). It never installs on its own.
   - MSFS only loads packages when it starts.
   - UI: `Components/EfbAppCard.razor` in Settings.
 

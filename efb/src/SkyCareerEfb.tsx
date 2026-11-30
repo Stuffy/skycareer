@@ -14,10 +14,39 @@ declare const BASE_URL: string;
 const PORT_TEXT = "SKYCAREER_PORT=%%SKYCAREER_PORT%%";
 const DEFAULT_PORT = 47811;
 
-function clientUrl(): string {
+function serverUrl(path: string): string {
   const port = parseInt(PORT_TEXT.substring(PORT_TEXT.indexOf("=") + 1), 10);
-  return "http://127.0.0.1:" + (port >= 1 && port <= 65535 ? port : DEFAULT_PORT) + "/efb/";
+  return "http://127.0.0.1:" + (port >= 1 && port <= 65535 ? port : DEFAULT_PORT) + path;
 }
+
+/** The page's URL; `reason` tells the app's log why the page was (re)loaded. */
+function clientUrl(reason: string): string {
+  return serverUrl("/efb/?r=" + reason + "&t=" + Date.now());
+}
+
+/**
+ * The page's message type. Coherent GT didn't deliver object messages ({ type }) to the shell, so the page sends
+ * a plain string; objects and JSON text are still accepted.
+ */
+function messageType(data: unknown): string | null {
+  if (typeof data === "string") {
+    if (data.charAt(0) === "{") {
+      try {
+        return messageType(JSON.parse(data));
+      } catch (e) {
+        return null;
+      }
+    }
+    return data;
+  }
+  if (data && typeof (data as { type?: unknown }).type === "string") {
+    return (data as { type: string }).type;
+  }
+  return null;
+}
+
+/** Frames created so far; more than one means MSFS rebuilt the view. */
+let framesCreated = 0;
 
 const RELOAD_MIN_MS = 4000;
 const RELOAD_MAX_MS = 30000;
@@ -45,6 +74,7 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
   private confirmTimer: number | null = null;
   private reloadDelay = RELOAD_MIN_MS;
   private reloadCount = 0;
+  private reloadReason = "retry";
   private messagesBound = false;
   private panelBound = false;
 
@@ -79,19 +109,16 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
     }
     this.messagesBound = true;
     window.addEventListener("message", (ev: MessageEvent): void => {
-      const data = ev.data as { type?: string } | null;
-      if (!data || typeof data.type !== "string") {
-        return;
-      }
-      if (data.type === "skycareer-ready") {
+      const type = messageType(ev.data);
+      if (type === "skycareer-ready") {
         this.confirmed = true;
         this.markReady();
-      } else if (data.type === "skycareer-lost") {
+      } else if (type === "skycareer-lost") {
         // The page lost the app for a while (app closed): show the note and reload with backoff.
         this.ready = false;
         this.confirmed = false;
         this.showWaiting(true);
-        this.startRetry(RELOAD_MIN_MS);
+        this.startRetry(RELOAD_MIN_MS, "lost");
       }
     });
   }
@@ -103,11 +130,12 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
     }
     const frame = document.createElement("iframe");
     frame.className = "skycareer-efb-frame";
-    frame.src = clientUrl();
+    framesCreated++;
+    frame.src = clientUrl(framesCreated === 1 ? "open" : "open" + framesCreated);
     frame.addEventListener("load", (): void => this.onFrameLoad());
     root.appendChild(frame);
     this.frame = frame;
-    this.startRetry(RELOAD_MIN_MS);
+    this.startRetry(RELOAD_MIN_MS, "retry");
   }
 
   private onFrameLoad(): void {
@@ -117,13 +145,32 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
     if (this.confirmTimer !== null) {
       window.clearTimeout(this.confirmTimer);
     }
+    // Fallback for the page's message: if the app answers a ping, the page that just loaded is ours.
+    this.ping();
     this.confirmTimer = window.setTimeout((): void => {
       this.confirmTimer = null;
       if (!this.confirmed) {
         this.ready = false;
-        this.startRetry(this.reloadDelay);
+        this.startRetry(this.reloadDelay, "retry");
       }
     }, CONFIRM_MS);
+  }
+
+  private ping(): void {
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", serverUrl("/api/ping"), true);
+      xhr.timeout = CONFIRM_MS;
+      xhr.onload = (): void => {
+        if (xhr.status >= 200 && xhr.status < 300 && !this.confirmed) {
+          this.confirmed = true;
+          this.markReady();
+        }
+      };
+      xhr.send();
+    } catch (e) {
+      // No XHR to the app from here: the page's message is the only confirmation.
+    }
   }
 
   private markReady(): void {
@@ -144,10 +191,11 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
     }
   }
 
-  private startRetry(fromDelay: number): void {
+  private startRetry(fromDelay: number, reason: string): void {
     if (this.ready || this.reloadTimer !== null) {
       return;
     }
+    this.reloadReason = reason;
     this.reloadCount = 0;
     this.reloadDelay = fromDelay;
     if (this.waitTextRef.instance) {
@@ -167,7 +215,7 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
         this.waitTextRef.instance.textContent = "SkyCareer is not reachable. Start the SkyCareer app on this PC.";
       }
       if (this.frame) {
-        this.frame.src = clientUrl() + "?t=" + Date.now();
+        this.frame.src = clientUrl(this.reloadReason);
       }
       this.reloadDelay = Math.min(RELOAD_MAX_MS, Math.round(this.reloadDelay * 1.6));
       this.scheduleReload();

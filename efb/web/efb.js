@@ -4,8 +4,9 @@
   "use strict";
 
   var POLL_MS = 1000;
-  var LOST_AFTER = 10; // failed polls before telling the EFB shell the app is gone
-  var state = { tab: "flight", status: null, failures: 0, announced: false, busy: false };
+  var LOST_AFTER = 30; // failed polls (about 30 s) before telling the EFB shell the app is gone
+  // tab: null until the first status says which tab the pilot chose last (kept by the app across reloads).
+  var state = { tab: null, status: null, failures: 0, announced: false, busy: false, polling: false, scroll: {} };
 
   function byId(id) { return document.getElementById(id); }
 
@@ -17,32 +18,59 @@
   }
 
   function tell(type) {
-    try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: type }, "*"); } catch (e) { /* no parent */ }
+    // A plain string: Coherent GT didn't deliver object messages to the shell (it never saw "ready" and reloaded every 30 s).
+    try { if (window.parent && window.parent !== window) window.parent.postMessage(type, "*"); } catch (e) { /* no parent */ }
   }
 
   function post(url, body) {
     state.busy = true;
     render();
     // text/plain keeps this a simple request (no CORS preflight in Coherent).
-    return fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) })
-      .catch(function () { /* the next poll shows the state */ })
-      .then(function () { state.busy = false; poll(); });
+    return send(url, body).then(function () { state.busy = false; poll(); });
   }
 
+  function send(url, body) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) })
+      .catch(function () { /* best effort */ });
+  }
+
+  function selectTab(id) {
+    var content = byId("content");
+    if (state.tab) state.scroll[state.tab] = content.scrollTop;
+    state.tab = id;
+    send("/api/tab", { tab: id });
+    render();
+    content.scrollTop = state.scroll[id] || 0;
+  }
+
+  // One request at a time: a slow answer (sim stutter, busy app) must not pile up requests.
   function poll() {
+    if (state.polling) return;
+    state.polling = true;
     fetch("/api/status", { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(function (s) {
         state.status = s;
         state.failures = 0;
-        if (!state.announced) { state.announced = true; tell("skycareer-ready"); }
+        if (state.tab === null) state.tab = s.tab || "flight";
+        if (!state.announced) {
+          state.announced = true;
+          tell("skycareer-ready");
+          send("/api/hello", { reason: location.search || "direct", agent: navigator.userAgent });
+        }
         render();
       })
       .catch(function () {
         state.failures++;
         if (state.failures === LOST_AFTER) { state.announced = false; tell("skycareer-lost"); }
         render();
-      });
+      })
+      .then(function () { state.polling = false; });
+  }
+
+  function loop() {
+    poll();
+    setTimeout(loop, POLL_MS);
   }
 
   function render() {
@@ -106,7 +134,7 @@
     nav.innerHTML = "";
     s.tabs.forEach(function (t) {
       var tab = el("div", t.id === state.tab ? "tab active" : "tab", t.title);
-      tab.addEventListener("click", function () { state.tab = t.id; render(); });
+      tab.addEventListener("click", function () { selectTab(t.id); });
       nav.appendChild(tab);
     });
   }
@@ -144,6 +172,5 @@
     post("/api/settle", { contractId: byId("w-settle").getAttribute("data-contract") });
   });
 
-  poll();
-  setInterval(poll, POLL_MS);
+  loop();
 })();

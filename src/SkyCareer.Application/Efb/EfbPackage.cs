@@ -8,12 +8,13 @@ namespace SkyCareer.Application.Efb;
 /// <summary>State of the EFB package in a Community folder.</summary>
 /// <param name="Version">Package version from its manifest; null when not installed.</param>
 /// <param name="Port">Port the installed shell connects to; null when not installed or unreadable.</param>
-public sealed record EfbInstallState(bool Installed, string? Version, int? Port)
+/// <param name="Current">The installed files equal the shipped shell (false after a changed shell, even at the same version).</param>
+public sealed record EfbInstallState(bool Installed, string? Version, int? Port, bool Current = true)
 {
     public static readonly EfbInstallState None = new(false, null, null);
 
-    /// <summary>Installed, but from another app version or for another port: install again.</summary>
-    public bool Outdated(string appVersion, int port) => Installed && (Version != appVersion || Port != port);
+    /// <summary>Installed, but from another app version, for another port or with other files: install again.</summary>
+    public bool Outdated(string appVersion, int port) => Installed && (!Current || Version != appVersion || Port != port);
 }
 
 /// <summary>
@@ -74,7 +75,8 @@ public static partial class EfbPackage
 
     public static string PackageFolder(string community) => Path.Combine(community, PackageName);
 
-    public static EfbInstallState ReadState(string community)
+    /// <param name="source">The shipped shell; when given, the installed files are compared with it.</param>
+    public static EfbInstallState ReadState(string community, string? source = null)
     {
         var folder = PackageFolder(community);
         var manifest = Path.Combine(folder, "manifest.json");
@@ -91,7 +93,32 @@ public static partial class EfbPackage
         {
             // A broken package counts as installed but outdated, so the next install repairs it.
         }
-        return new EfbInstallState(true, version, port);
+        bool current = source is null || port is not { } p || SameFiles(source, folder, p);
+        return new EfbInstallState(true, version, port, current);
+    }
+
+    /// <summary>Every shipped file is installed with the same content (the JS with the port filled in).</summary>
+    private static bool SameFiles(string source, string installed, int port)
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(source, file);
+                if (relative is "layout.json" or "manifest.json") continue;
+                var target = Path.Combine(installed, relative);
+                if (!File.Exists(target)) return false;
+                byte[] expected = Path.GetFileName(file) == AppName + ".js"
+                    ? System.Text.Encoding.UTF8.GetBytes(File.ReadAllText(file).Replace(PortPlaceholder, port.ToString(CultureInfo.InvariantCulture)))
+                    : File.ReadAllBytes(file);
+                if (!expected.AsSpan().SequenceEqual(File.ReadAllBytes(target))) return false;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

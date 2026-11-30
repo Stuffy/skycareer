@@ -21,7 +21,7 @@ public sealed class EfbInstaller(AppSettings settings)
     /// <summary>The Community folder to install into: the chosen one, else the first MSFS 2024 install found.</summary>
     public string? CommunityFolder => settings.CommunityFolder is { } chosen ? chosen : EfbPackage.FindCommunityFolders().FirstOrDefault();
 
-    public EfbInstallState State => CommunityFolder is { } community && Directory.Exists(community) ? EfbPackage.ReadState(community) : EfbInstallState.None;
+    public EfbInstallState State => CommunityFolder is { } community && Directory.Exists(community) ? EfbPackage.ReadState(community, Available ? Source : null) : EfbInstallState.None;
 
     public bool Outdated => State.Outdated(AppVersion, settings.EfbPort);
 

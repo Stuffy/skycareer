@@ -8,6 +8,8 @@ public sealed record EfbStatus
 {
     public required string AppVersion { get; init; }
     public required string Language { get; init; }
+    /// <summary>Tab the pilot chose last (flight, load, data, settlement); the page opens it after a reload.</summary>
+    public required string Tab { get; init; }
     public required EfbChrome Texts { get; init; }
     /// <summary>Connected to MSFS.</summary>
     public bool Connected { get; init; }

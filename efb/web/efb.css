@@ -1,4 +1,10 @@
-/* SkyCareer EFB page. Runs in MSFS' Coherent GT: plain colours (no CSS variables), flexbox and simple selectors. */
+/* SkyCareer EFB page. Runs in MSFS' Coherent GT: plain colours (no CSS variables), flexbox and simple selectors.
+   Coherent has no system font fallback and MSFS' Roboto lacks ·, →, °, € and –, so the app serves the Windows UI font
+   under a family name of our own (EfbServer, /efb/fonts/). */
+@font-face { font-family: "SkyCareerUI"; src: url("fonts/regular.ttf"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "SkyCareerUI"; src: url("fonts/semibold.ttf"); font-weight: 600; font-style: normal; }
+@font-face { font-family: "SkyCareerUI"; src: url("fonts/bold.ttf"); font-weight: 700; font-style: normal; }
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -7,7 +13,7 @@ html, body {
   height: 100%;
   background-color: #10161f;
   color: #e6edf5;
-  font-family: Roboto, "Segoe UI", Arial, sans-serif;
+  font-family: "SkyCareerUI", sans-serif;
   font-size: 20px;
 }
 
@@ -28,10 +34,10 @@ html, body {
   border-bottom: 1px solid #2a3a4f;
 }
 
-.header-title { font-size: 28px; font-weight: bold; }
+.header-title { font-size: 28px; font-weight: 700; }
 .header-route { font-size: 20px; color: #9fb0c3; margin-top: 2px; }
 .header-side { display: flex; flex-direction: column; align-items: flex-end; }
-.header-phase { font-size: 22px; font-weight: bold; color: #4fa3ff; }
+.header-phase { font-size: 22px; font-weight: 700; color: #4fa3ff; }
 .header-light { font-size: 17px; margin-top: 4px; display: flex; align-items: center; }
 
 .dot {
@@ -60,7 +66,7 @@ html, body {
   background-color: #4a3410;
   border: 2px solid #f0b429;
 }
-.event-title { font-size: 24px; font-weight: bold; }
+.event-title { font-size: 24px; font-weight: 700; }
 .event-message { margin-top: 6px; font-size: 19px; }
 .event-actions { display: flex; align-items: center; margin-top: 12px; flex-wrap: wrap; }
 .event-actions .btn { margin-right: 12px; }
@@ -90,7 +96,7 @@ html, body {
   cursor: pointer;
 }
 .btn:hover { border-color: #4fa3ff; }
-.btn-primary { background-color: #4fa3ff; border-color: #4fa3ff; color: #08111c; font-weight: bold; }
+.btn-primary { background-color: #4fa3ff; border-color: #4fa3ff; color: #08111c; font-weight: 700; }
 .btn:disabled { opacity: 0.5; }
 
 .tabs {
@@ -106,7 +112,7 @@ html, body {
   cursor: pointer;
   margin-right: 4px;
 }
-.tab.active { color: #e6edf5; border-bottom-color: #4fa3ff; font-weight: bold; }
+.tab.active { color: #e6edf5; border-bottom-color: #4fa3ff; font-weight: 700; }
 
 .content {
   flex: 1;
@@ -123,7 +129,7 @@ html, body {
   padding: 10px 16px;
   margin-bottom: 12px;
 }
-.section-title { font-size: 18px; font-weight: bold; color: #4fa3ff; margin-bottom: 6px; text-transform: none; }
+.section-title { font-size: 18px; font-weight: 700; color: #4fa3ff; margin-bottom: 6px; text-transform: none; }
 
 .row {
   display: flex;
@@ -133,7 +139,7 @@ html, body {
 }
 .row:last-child { border-bottom: none; }
 .row-label { color: #9fb0c3; margin-right: 16px; }
-.row-value { text-align: right; font-weight: 500; }
+.row-value { text-align: right; font-weight: 600; }
 
 .ok { color: #4cc38a; }
 .warn { color: #f0b429; }

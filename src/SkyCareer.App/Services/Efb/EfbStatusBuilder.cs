@@ -23,6 +23,8 @@ public sealed class EfbStatusBuilder
     private JobInfo? _job;
     private (Guid? Job, int EventVersion, int CareerVersion, Guid? Career) _jobKey;
     private int _careerVersion;
+    private static readonly string[] TabIds = ["flight", "load", "data", "settlement"];
+    private volatile string _tab = "flight";
 
     public EfbStatusBuilder(FlightMonitorService monitor, DepartureCoordinator departure, CareerService career)
     {
@@ -30,6 +32,17 @@ public sealed class EfbStatusBuilder
         _departure = departure;
         _career = career;
         _career.Changed += () => Interlocked.Increment(ref _careerVersion);
+    }
+
+    /// <summary>
+    /// The tab the pilot chose last. Kept here, not in the page, so it survives reloads of the EFB's iframe (MSFS
+    /// rebuilds the view now and then, and the shell reloads it after losing the app).
+    /// </summary>
+    public bool SelectTab(string? tab)
+    {
+        if (tab is null || !TabIds.Contains(tab)) return false;
+        _tab = tab;
+        return true;
     }
 
     public async Task<EfbStatus> BuildAsync()
@@ -55,6 +68,7 @@ public sealed class EfbStatusBuilder
         {
             AppVersion = typeof(EfbStatusBuilder).Assembly.GetName().Version?.ToString(3) ?? "",
             Language = L.Language,
+            Tab = _tab,
             Texts = new EfbChrome(L.T("SkyCareer"),
                 L.T("No job is being tracked. An accepted job is tracked automatically as soon as the aircraft is at the departure airport."),
                 L.T("Connection to SkyCareer lost – retrying…"), L.T("Sending…")),

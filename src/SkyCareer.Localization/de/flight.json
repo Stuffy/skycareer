@@ -468,5 +468,11 @@
   "Pay off loan": "Kredit ablösen",
   "Pay off": "Ablösen",
   "Pay off the loan of {0} ({1}) now?": "Kredit von {0} ({1}) jetzt ablösen?",
-  "The loan of {0} is paid off.": "Der Kredit von {0} ist abgelöst."
+  "The loan of {0} is paid off.": "Der Kredit von {0} ist abgelöst.",
+  "Used aircraft": "Gebrauchtflugzeuge",
+  "New listings every game week (week {0}). Used aircraft stand at the seller within {1:N0} nm of the home base and are bought near their market value.": "Neue Angebote jede Spielwoche (Woche {0}). Gebrauchtflugzeuge stehen beim Verkäufer im Umkreis von {1:N0} nm um die Heimatbasis und werden nahe ihrem Marktwert gekauft.",
+  "No used aircraft for sale this week.": "Diese Woche stehen keine Gebrauchtflugzeuge zum Verkauf.",
+  "Built": "Baujahr",
+  "Price": "Preis",
+  "{0:P0} of new": "{0:P0} vom Neupreis"
 }

@@ -1,6 +1,7 @@
 using SkyCareer.Domain.Aircraft;
 using SkyCareer.Domain.Career;
 using SkyCareer.Domain.Finance;
+using SkyCareer.Domain.World;
 
 namespace SkyCareer.Domain.Tests;
 
@@ -69,5 +70,59 @@ public class FinancingTests
         // An aircraft bought with a loan only adds its equity share.
         Assert.Equal(490_000m, Financing.CreditLimit(260_000, 450_000, 360_000, 10));
         Assert.Equal(0m, Financing.CreditLimit(0, 100_000, 500_000, 50));
+    }
+}
+
+public class UsedAircraftMarketTests
+{
+    private static AircraftProfile Type(string id, decimal price, double runway = 800) => new()
+    {
+        Id = id, Name = id, IcaoType = "TEST", SimMatch = [id],
+        OperatingEmptyKg = 2000, MaxZeroFuelKg = 4000, MaxTakeoffKg = 4000, MaxLandingKg = 4000, MaxFuelKg = 800,
+        PassengerSeats = 8, MaxCargoKg = 500, CruiseKtas = 180, FuelBurnKgPerHour = 180, MinRunwayM = runway,
+        Surfaces = [RunwaySurface.Paved],
+        Economics = new AircraftEconomics { PurchasePriceNew = price, LeasePerMonth = 1, RentPerBlockHour = 1, MaintenancePerFlightHour = 1, InsurancePerMonth = 1 }
+    };
+
+    private static readonly AircraftProfile[] Types = [Type("small", 500_000), Type("big", 20_000_000, runway: 2000)];
+
+    private static readonly Airport[] Sellers =
+    [
+        new("EDDF", "Frankfurt", new GeoPosition(50.03, 8.57), AirportSize.Large, 4000, [RunwaySurface.Paved]),
+        new("EDFE", "Egelsbach", new GeoPosition(49.96, 8.64), AirportSize.Medium, 1400, [RunwaySurface.Paved])
+    ];
+
+    [Fact]
+    public void Listings_are_reproducible_per_seed_and_week_and_priced_near_their_value()
+    {
+        var monday = new DateTime(2026, 11, 30, 0, 0, 0, DateTimeKind.Utc);
+        var listings = UsedAircraftMarket.Listings(42, monday, Types, Sellers);
+        Assert.InRange(listings.Count, UsedAircraftMarket.MinListings, UsedAircraftMarket.MaxListings);
+        Assert.Equal(listings, UsedAircraftMarket.Listings(42, monday.AddDays(5), Types, Sellers));
+        Assert.NotEqual(listings, UsedAircraftMarket.Listings(42, monday.AddDays(7), Types, Sellers));
+        Assert.NotEqual(listings, UsedAircraftMarket.Listings(43, monday, Types, Sellers));
+        Assert.Equal(listings.Count, listings.Select(l => l.Key).Distinct().Count());
+
+        foreach (var l in listings)
+        {
+            var type = Types.Single(t => t.Id == l.ProfileId);
+            double age = (monday - l.BuiltAt).TotalDays / 365;
+            Assert.InRange(age, UsedAircraftMarket.MinAgeYears - 0.01, UsedAircraftMarket.MaxAgeYears + 0.01);
+            Assert.InRange(l.Condition, UsedAircraftMarket.MinCondition, UsedAircraftMarket.MaxCondition);
+            var value = FleetEconomics.ValueAt(type, type.Economics.PurchasePriceNew, age, l.Condition, l.AirframeHours);
+            Assert.InRange(l.Price, Math.Min(value * 0.89m, type.Economics.PurchasePriceNew * FleetEconomics.MinValueShare), value * 1.11m);
+            Assert.True(l.Price < type.Economics.PurchasePriceNew);
+            if (type.Id == "big") Assert.Equal("EDDF", l.SellerIdent); // the only runway long enough
+        }
+
+        // Bought used, the market value starts at the asking price's level and keeps depreciating from the build date.
+        var first = listings[0];
+        var profile = Types.Single(t => t.Id == first.ProfileId);
+        var aircraft = new FleetAircraft
+        {
+            ProfileId = first.ProfileId, Registration = "D-USED", Location = "EDDF", Ownership = Ownership.Owned, AcquiredAt = monday,
+            BuiltAt = first.BuiltAt, AirframeHours = first.AirframeHours, Condition = first.Condition, PurchasePrice = first.Price
+        };
+        Assert.InRange(FleetEconomics.MarketValue(profile, aircraft, monday), first.Price * 0.89m, first.Price * 1.12m);
     }
 }

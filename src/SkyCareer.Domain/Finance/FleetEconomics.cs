@@ -27,13 +27,25 @@ public static class FleetEconomics
     public static TimeSpan CheckDowntime(AircraftProfile a) =>
         a.MaxTakeoffKg switch { < 5_700 => TimeSpan.FromDays(1), < 50_000 => TimeSpan.FromDays(2), _ => TimeSpan.FromDays(3) };
 
-    /// <summary>Market value: 6 % depreciation per year of ownership plus wear, never below 25 % of the new price.</summary>
+    /// <summary>An aircraft is never worth less than this share of its new price.</summary>
+    public const decimal MinValueShare = 0.25m;
+
+    /// <summary>
+    /// Market value: 6 % depreciation per year since it was built (new aircraft: since acquired) plus wear, never below
+    /// <see cref="MinValueShare"/> of the new price. New aircraft depreciate from the price paid, used ones from the new price.
+    /// </summary>
     public static decimal MarketValue(AircraftProfile a, FleetAircraft f, DateTime gameTime)
     {
-        double years = Math.Max(0, (gameTime - f.AcquiredAt).TotalDays / 365.0);
-        double basis = (double)(f.PurchasePrice > 0 ? f.PurchasePrice : a.Economics.PurchasePriceNew);
-        double value = basis * Math.Pow(0.94, years) * (0.6 + 0.4 * f.Condition / 100.0) - f.AirframeHours * 5;
-        return Math.Round((decimal)Math.Max(value, (double)a.Economics.PurchasePriceNew * 0.25), 0);
+        double years = Math.Max(0, (gameTime - (f.BuiltAt ?? f.AcquiredAt)).TotalDays / 365.0);
+        decimal basis = f.BuiltAt is null && f.PurchasePrice > 0 ? f.PurchasePrice : a.Economics.PurchasePriceNew;
+        return ValueAt(a, basis, years, f.Condition, f.AirframeHours);
+    }
+
+    /// <summary>Value of an aircraft of this type: <paramref name="basis"/> less 6 % a year, condition and 5 € per airframe hour.</summary>
+    public static decimal ValueAt(AircraftProfile a, decimal basis, double years, double condition, double airframeHours)
+    {
+        double value = (double)basis * Math.Pow(0.94, Math.Max(0, years)) * (0.6 + 0.4 * condition / 100.0) - airframeHours * 5;
+        return Math.Round((decimal)Math.Max(value, (double)(a.Economics.PurchasePriceNew * MinValueShare)), 0);
     }
 
     /// <summary>Selling to a dealer yields 90 % of market value.</summary>

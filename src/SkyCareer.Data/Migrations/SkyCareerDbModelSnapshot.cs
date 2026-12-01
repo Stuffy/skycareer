@@ -255,6 +255,9 @@ namespace SkyCareer.Data.Migrations
                     b.Property<double>("AirframeHours")
                         .HasColumnType("REAL");
 
+                    b.Property<DateTime?>("BuiltAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("CareerId")
                         .HasColumnType("TEXT");
 
@@ -278,6 +281,9 @@ namespace SkyCareer.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LeaseEndsAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ListingKey")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("LoanBalance")

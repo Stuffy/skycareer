@@ -137,6 +137,42 @@
     </MudSimpleTable>
 </MudPaper>
 
+<MudPaper Class="pa-4 mt-4">
+    <MudText Typo="Typo.h6">@T("Used aircraft")</MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">
+        @F("New listings every game week (week {0}). Used aircraft stand at the seller within {1:N0} nm of the home base and are bought near their market value.", UsedAircraftMarket.WeekOf(_gameTime), UsedAircraftMarket.SellerRadiusNm)
+    </MudText>
+    @if (_used.Count == 0)
+    {
+        <MudText Typo="Typo.body2">@T("No used aircraft for sale this week.")</MudText>
+    }
+    else
+    {
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead><tr><th>@T("Type")</th><th>@T("Built")</th><th>@T("Hours / cycles")</th><th>@T("Condition")</th><th>@T("Location")</th><th>@T("Price")</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var l in _used)
+                {
+                    var p = Career.Content.Aircraft.FirstOrDefault(a => a.Id == l.ProfileId);
+                    if (p is null) continue;
+                    <tr>
+                        <td><b>@p.Name</b></td>
+                        <td>@l.BuiltYear</td>
+                        <td>@($"{l.AirframeHours:N0} h / {l.Cycles:N0}")</td>
+                        <td>@($"{l.Condition:N0} %")</td>
+                        <td>@l.SellerIdent</td>
+                        <td>@Eur(l.Price)<br /><MudText Typo="Typo.caption">@F("{0:P0} of new", l.Price / p.Economics.PurchasePriceNew)</MudText></td>
+                        <td style="white-space:nowrap">
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || _cash < l.Price)" OnClick="() => BuyUsed(l, false)">@T("Buy")</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || _cash < l.Price * Financing.MinDownPaymentShare)" OnClick="() => BuyUsed(l, true)">@T("Finance")</MudButton>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+</MudPaper>
+
 @code {
     private List<FleetAircraft> _fleet = [];
     /// <summary>Opens the relocation panel for this aircraft (link from the aircraft detail page).</summary>
@@ -144,6 +180,7 @@
     private bool _relocateHandled;
     private DateTime _gameTime;
     private decimal _cash;
+    private IReadOnlyList<UsedListing> _used = [];
 
     protected override async Task LoadAsync()
     {
@@ -151,6 +188,7 @@
         _gameTime = career.GameTime;
         _cash = career.Cash;
         _fleet = await Career.GetFleetAsync();
+        _used = await Career.GetUsedMarketAsync();
         if (!_relocateHandled && RelocateId is { } id && _fleet.FirstOrDefault(a => a.Id == id) is { } aircraft)
         {
             _relocateHandled = true;
@@ -173,28 +211,41 @@
         if (financed && (finance = await FinanceDialog.AskAsync(Dialogs, p, p.Economics.PurchasePriceNew, _cash, await Career.GetCreditAsync())) is null)
             return;
         // New aircraft come from the factory: have them delivered or pick them up and fly them home yourself.
-        var mode = DeliveryMode.Delivered;
-        if (ownership != Ownership.Rented && await Career.QuoteDeliveryAsync(p.Id) is { Needed: true } quote)
-        {
-            string legs = quote.Stops.Count == 0 ? T("one leg")
-                : F("{0} legs via {1}", quote.Stops.Count + 1, string.Join(", ", quote.Stops.Select(s => s.Ident)));
-            var answer = await Dialogs.ShowMessageBoxAsync(T("Delivery"),
-                F("{0} is delivered from {1} ({2:N0} nm to {3}). Have it delivered for {4} (ready in {5:N1} h), or pick it up and fly the delivery yourself ({6})?",
-                    p.Name, quote.From!.Ident, quote.Delivery!.DistanceNm, quote.HomeBase.Ident, Eur(quote.Delivery.Total), quote.Delivery.BlockHours, legs),
-                yesText: T("Have it delivered"), noText: T("Pick it up"), cancelText: T("Cancel"));
-            if (answer is null) return;
-            mode = answer == true ? DeliveryMode.Delivered : DeliveryMode.PickUp;
-        }
-        await Run(async () =>
-        {
-            var a = await Career.AcquireAircraftAsync(p.Id, ownership, delivery: mode, finance: finance);
-            Snackbar.Add(mode == DeliveryMode.PickUp && a.Location != (await Career.GetCareerAsync()).HomeBase
-                    ? F("{0} ({1}) waits at {2} – the delivery job is on the job market page.", a.Registration, p.Name, a.Location)
-                    : a.IsAvailable(_gameTime) ? F("{0} ({1}) is ready at {2}.", a.Registration, p.Name, a.Location)
-                    : F("{0} ({1}) is being delivered to {2}.", a.Registration, p.Name, a.Location),
-                Severity.Success);
-        });
+        var mode = ownership == Ownership.Rented ? DeliveryMode.Delivered : await AskDeliveryAsync(p, null);
+        if (mode is null) return;
+        await Run(async () => await Announce(await Career.AcquireAircraftAsync(p.Id, ownership, delivery: mode.Value, finance: finance), p, mode.Value));
     }
+
+    private async Task BuyUsed(UsedListing listing, bool financed)
+    {
+        var p = Career.Content.Aircraft.Single(a => a.Id == listing.ProfileId);
+        FinanceTerms? finance = null;
+        if (financed && (finance = await FinanceDialog.AskAsync(Dialogs, p, listing.Price, _cash, await Career.GetCreditAsync())) is null)
+            return;
+        var mode = await AskDeliveryAsync(p, listing.SellerIdent);
+        if (mode is null) return;
+        await Run(async () => await Announce(await Career.BuyUsedAircraftAsync(listing.Key, finance, mode.Value), p, mode.Value));
+    }
+
+    /// <summary>Delivered or picked up when the aircraft stands away from the home base; null = cancelled.</summary>
+    private async Task<DeliveryMode?> AskDeliveryAsync(AircraftProfile p, string? from)
+    {
+        if (await Career.QuoteDeliveryAsync(p.Id, from) is not { Needed: true } quote) return DeliveryMode.Delivered;
+        string legs = quote.Stops.Count == 0 ? T("one leg")
+            : F("{0} legs via {1}", quote.Stops.Count + 1, string.Join(", ", quote.Stops.Select(s => s.Ident)));
+        var answer = await Dialogs.ShowMessageBoxAsync(T("Delivery"),
+            F("{0} is delivered from {1} ({2:N0} nm to {3}). Have it delivered for {4} (ready in {5:N1} h), or pick it up and fly the delivery yourself ({6})?",
+                p.Name, quote.From!.Ident, quote.Delivery!.DistanceNm, quote.HomeBase.Ident, Eur(quote.Delivery.Total), quote.Delivery.BlockHours, legs),
+            yesText: T("Have it delivered"), noText: T("Pick it up"), cancelText: T("Cancel"));
+        return answer is null ? null : answer == true ? DeliveryMode.Delivered : DeliveryMode.PickUp;
+    }
+
+    private async Task Announce(FleetAircraft a, AircraftProfile p, DeliveryMode mode) =>
+        Snackbar.Add(mode == DeliveryMode.PickUp && a.Location != (await Career.GetCareerAsync()).HomeBase
+                ? F("{0} ({1}) waits at {2} – the delivery job is on the job market page.", a.Registration, p.Name, a.Location)
+                : a.IsAvailable(_gameTime) ? F("{0} ({1}) is ready at {2}.", a.Registration, p.Name, a.Location)
+                : F("{0} ({1}) is being delivered to {2}.", a.Registration, p.Name, a.Location),
+            Severity.Success);
 
     private FleetAircraft? _relocating;
     private string _target = "";

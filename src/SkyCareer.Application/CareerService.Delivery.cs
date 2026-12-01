@@ -40,17 +40,18 @@ public sealed partial class CareerService
     /// Where a new aircraft of <paramref name="profileId"/> comes from: its profile's delivery airport, or nothing when it
     /// has none, the airport isn't in the airport data or it is the home base (the aircraft is then ready there at once).
     /// </summary>
-    public async Task<DeliveryQuote> QuoteDeliveryAsync(string profileId)
+    /// <param name="from">Where the aircraft stands instead of the profile's delivery airport (a used aircraft's seller).</param>
+    public async Task<DeliveryQuote> QuoteDeliveryAsync(string profileId, string? from = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
-        return await QuoteDeliveryAsync(db, career, Profile(profileId));
+        return await QuoteDeliveryAsync(db, career, Profile(profileId), from);
     }
 
-    private async Task<DeliveryQuote> QuoteDeliveryAsync(SkyCareerDb db, Career career, AircraftProfile profile)
+    private async Task<DeliveryQuote> QuoteDeliveryAsync(SkyCareerDb db, Career career, AircraftProfile profile, string? fromIdent = null)
     {
         var home = await RequireAirport(db, career.HomeBase);
-        if (profile.DeliveryAirport is not { Length: > 0 } ident
+        if ((fromIdent ?? profile.DeliveryAirport) is not { Length: > 0 } ident
             || string.Equals(ident, home.Ident, StringComparison.OrdinalIgnoreCase)
             || (await db.Airports.FindAsync(ident.ToUpperInvariant()))?.ToDomain() is not { } from)
             return new DeliveryQuote(null, home, null, []);
@@ -88,9 +89,10 @@ public sealed partial class CareerService
     /// Brings a new aircraft to the home base: delivered (ferry costs, unavailable for the ferry time) or waiting at the
     /// delivery airport with accepted delivery job(s) to the home base, one per leg when fuel stops are needed.
     /// </summary>
-    private async Task ArrangeDeliveryAsync(SkyCareerDb db, Career career, FleetAircraft aircraft, AircraftProfile profile, DeliveryMode mode)
+    private async Task ArrangeDeliveryAsync(SkyCareerDb db, Career career, FleetAircraft aircraft, AircraftProfile profile, DeliveryMode mode,
+        string? fromIdent = null)
     {
-        var quote = await QuoteDeliveryAsync(db, career, profile);
+        var quote = await QuoteDeliveryAsync(db, career, profile, fromIdent);
         if (!quote.Needed || aircraft.Ownership == Ownership.Rented) return;
         var from = quote.From!;
         if (mode == DeliveryMode.Delivered)

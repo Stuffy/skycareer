@@ -117,6 +117,10 @@ public sealed class FleetAircraft
     /// <summary>Rent per block hour (rented only).</summary>
     public decimal RentPerBlockHour { get; set; }
     public DateTime AcquiredAt { get; set; }
+    /// <summary>When a used aircraft was built (game time); null = bought new, built when acquired.</summary>
+    public DateTime? BuiltAt { get; set; }
+    /// <summary>The used-market listing it was bought from (<see cref="Finance.UsedListing.Key"/>), so it isn't offered again.</summary>
+    public string? ListingKey { get; set; }
     public DateTime? LeaseEndsAt { get; set; }
     /// <summary>Aircraft is in maintenance (or being ferried) until this game time.</summary>
     public DateTime? UnavailableUntil { get; set; }

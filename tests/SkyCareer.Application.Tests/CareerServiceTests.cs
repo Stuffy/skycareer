@@ -1699,6 +1699,28 @@ public sealed class CareerServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Used_aircraft_are_bought_at_the_seller_and_leave_the_market()
+    {
+        await NewCareer(CareerPace.Arcade); // 3.5 M €
+        var listings = await _svc.GetUsedMarketAsync();
+        Assert.NotEmpty(listings);
+        Assert.Equal(listings, await _svc.GetUsedMarketAsync());
+        var listing = listings.Where(l => l.Price <= 3_500_000m).OrderByDescending(l => l.SellerIdent != "EDDF").First();
+
+        var plane = await _svc.BuyUsedAircraftAsync(listing.Key, delivery: DeliveryMode.PickUp);
+        Assert.Equal(listing.BuiltAt, plane.BuiltAt);
+        Assert.Equal(listing.AirframeHours, plane.AirframeHours);
+        Assert.Equal(listing.Condition, plane.Condition);
+        Assert.Equal(listing.SellerIdent, plane.Location);
+        Assert.Equal(3_500_000m - listing.Price, (await _svc.GetCareerAsync()).Cash);
+        if (listing.SellerIdent != "EDDF")
+            Assert.Contains(await _svc.GetContractsAsync(ContractStatus.Accepted), c => c.AircraftId == plane.Id && c.MissionTypeId == CareerService.DeliveryMissionType);
+
+        Assert.DoesNotContain(await _svc.GetUsedMarketAsync(), l => l.Key == listing.Key);
+        await Assert.ThrowsAsync<CareerException>(() => _svc.BuyUsedAircraftAsync(listing.Key));
+    }
+
+    [Fact]
     public async Task Selling_returns_dealer_value_and_cancel_costs_ten_percent()
     {
         await NewCareer(CareerPace.Relaxed); // a new C172 (450,000 €) exceeds the realistic starting capital

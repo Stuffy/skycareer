@@ -356,5 +356,7 @@
   "Please enter an amount.": "Bitte einen Betrag angeben.",
   "Early loan repayment {0}": "Sondertilgung {0}",
   "The sale ({0}) and the cash don't cover the loan of {1}.": "Verkaufserlös ({0}) und Kontostand decken den Kredit von {1} nicht.",
-  "Loan payoff on sale {0}": "Kreditablösung beim Verkauf {0}"
+  "Loan payoff on sale {0}": "Kreditablösung beim Verkauf {0}",
+  "This aircraft is no longer for sale.": "Dieses Flugzeug steht nicht mehr zum Verkauf.",
+  "Purchase {0} {1} (used, built {2})": "Kauf {0} {1} (gebraucht, Baujahr {2})"
 }

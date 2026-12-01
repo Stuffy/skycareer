@@ -18,6 +18,7 @@ public sealed class ProfileForm
     public string Name { get; set; } = "";
     public string IcaoType { get; set; } = "";
     public string SimMatch { get; set; } = "";
+    public string SimExclude { get; set; } = "";
     public double OperatingEmptyKg { get; set; }
     public bool CrewIncludedInEmptyWeight { get; set; }
     public double CrewMassKg { get; set; } = 85;
@@ -53,6 +54,7 @@ public sealed class ProfileForm
         Name = p.Name,
         IcaoType = p.IcaoType,
         SimMatch = string.Join(", ", p.SimMatch),
+        SimExclude = string.Join(", ", p.SimExclude),
         OperatingEmptyKg = p.OperatingEmptyKg,
         CrewIncludedInEmptyWeight = p.CrewIncludedInEmptyWeight,
         CrewMassKg = p.CrewMassKg,
@@ -88,6 +90,7 @@ public sealed class ProfileForm
         Name = Name.Trim(),
         IcaoType = IcaoType.Trim().ToUpperInvariant(),
         SimMatch = SimMatch.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+        SimExclude = SimExclude.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
         OperatingEmptyKg = OperatingEmptyKg,
         CrewIncludedInEmptyWeight = CrewIncludedInEmptyWeight,
         CrewMassKg = CrewMassKg,

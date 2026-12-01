@@ -32,12 +32,16 @@ public sealed record AircraftProfile
 
     /// <summary>Case-insensitive substrings matched against ATC MODEL / TITLE to recognise the loaded aircraft.</summary>
     public IReadOnlyList<string> SimMatch { get; init; } = [];
+    /// <summary>Substrings that rule a title out even when <see cref="SimMatch"/> hits (e.g. "P2F" keeps the A330-300 off the freighter).</summary>
+    public IReadOnlyList<string> SimExclude { get; init; } = [];
     /// <summary>Airport (ICAO) new aircraft of this type are delivered from; null = ready at the home base at once.</summary>
     public string? DeliveryAirport { get; init; }
 
-    /// <summary>True if the sim's aircraft title contains one of <see cref="SimMatch"/>.</summary>
+    /// <summary>True if the sim's aircraft title contains one of <see cref="SimMatch"/> and none of <see cref="SimExclude"/>.</summary>
     public bool MatchesSimTitle(string? title) =>
-        !string.IsNullOrWhiteSpace(title) && SimMatch.Any(m => !string.IsNullOrWhiteSpace(m) && title.Contains(m, StringComparison.OrdinalIgnoreCase));
+        !string.IsNullOrWhiteSpace(title)
+        && SimMatch.Any(m => !string.IsNullOrWhiteSpace(m) && title.Contains(m, StringComparison.OrdinalIgnoreCase))
+        && !SimExclude.Any(m => !string.IsNullOrWhiteSpace(m) && title.Contains(m, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Empty weight as the sim reports EMPTY WEIGHT. Flight crew is added on top unless <see cref="CrewIncludedInEmptyWeight"/>.</summary>
     public required double OperatingEmptyKg { get; init; }

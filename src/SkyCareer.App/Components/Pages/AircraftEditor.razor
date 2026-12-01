@@ -55,6 +55,10 @@
                     <MudTextField @bind-Value="_form.SimMatch" Label="@T("Sim detection (parts of the title/ATC model, comma-separated)")" Variant="Variant.Outlined" Immediate="true"
                                   HelperText="@SimMatchHelper" />
                 </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_form.SimExclude" Label="@T("Not for titles containing (comma-separated)")" Variant="Variant.Outlined" Immediate="true"
+                                  HelperText="@T("For variants with their own profile, e.g. “P2F” for the freighter.")" />
+                </MudItem>
             </MudGrid>
         </MudPaper>
 

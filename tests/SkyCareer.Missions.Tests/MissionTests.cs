@@ -25,8 +25,22 @@ public class MissionTests
     public void Shipped_content_loads_without_errors()
     {
         Assert.Empty(Content.Errors);
-        Assert.True(Content.Aircraft.Count >= 5);
+        Assert.True(Content.Aircraft.Count >= 32);
         Assert.True(Content.MissionTypes.Count >= 6);
+    }
+
+    [Fact]
+    public void Shipped_profiles_are_valid_and_recognise_only_their_own_aircraft()
+    {
+        Assert.Equal(Content.Aircraft.Count, Content.Aircraft.Select(a => a.Id).Distinct().Count());
+        foreach (var profile in Content.Aircraft)
+        {
+            var issues = AircraftProfileValidator.Validate(profile).Where(i => i.Level == IssueLevel.Error).ToList();
+            Assert.True(issues.Count == 0, $"{profile.Id}: {string.Join("; ", issues.Select(i => i.Message))}");
+            Assert.True(profile.MatchesSimTitle(profile.Name), $"{profile.Id} doesn't recognise its own name");
+            var others = Content.Aircraft.Where(o => o.Id != profile.Id && o.MatchesSimTitle(profile.Name)).Select(o => o.Id).ToList();
+            Assert.True(others.Count == 0, $"{profile.Name} is also claimed by {string.Join(", ", others)}");
+        }
     }
 
     [Theory]

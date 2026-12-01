@@ -1,0 +1,26 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "dhc2",
+  "name": "De Havilland Canada DHC-2 Beaver",
+  "icaoType": "DHC2",
+  "simMatch": ["Beaver", "DHC-2", "DHC2"],
+  "simBriefAirframe": "DHC2",
+  "operatingEmptyKg": 1258,
+  "maxZeroFuelKg": 2313,
+  "maxTakeoffKg": 2313,
+  "maxLandingKg": 2313,
+  "maxFuelKg": 454,
+  "fuelType": "avGas",
+  "passengerSeats": 6,
+  "maxCargoKg": 680,
+  "crewCount": 1,
+  "cruiseKtas": 110,
+  "fuelBurnKgPerHour": 65,
+  "taxiFuelKg": 3,
+  "minRunwayM": 350,
+  "surfaces": ["paved", "grass", "gravel", "dirt", "snow"],
+  "tags": ["pax", "cargo", "piston", "single_engine", "stol", "unpaved_ok", "utility"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 900000, "leasePerMonth": 9000, "rentPerBlockHour": 450, "maintenancePerFlightHour": 120, "insurancePerMonth": 800 }
+}

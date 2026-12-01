@@ -1,0 +1,26 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "beluga",
+  "name": "Airbus A330-743L BelugaXL",
+  "icaoType": "A337",
+  "deliveryAirport": "LFBO",
+  "simMatch": ["BelugaXL", "Beluga"],
+  "operatingEmptyKg": 125000,
+  "maxZeroFuelKg": 176000,
+  "maxTakeoffKg": 227000,
+  "maxLandingKg": 187000,
+  "maxFuelKg": 76000,
+  "fuelType": "jetA",
+  "passengerSeats": 0,
+  "maxCargoKg": 51000,
+  "crewCount": 2,
+  "cruiseKtas": 400,
+  "fuelBurnKgPerHour": 5800,
+  "taxiFuelKg": 400,
+  "minRunwayM": 2700,
+  "surfaces": ["paved"],
+  "tags": ["cargo", "jet", "multi_engine", "pressurized"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 300000000, "leasePerMonth": 1100000, "rentPerBlockHour": 26000, "maintenancePerFlightHour": 3000, "insurancePerMonth": 120000 }
+}

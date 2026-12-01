@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "da40",
+  "name": "Diamond DA40 NG",
+  "icaoType": "DA40",
+  "deliveryAirport": "LOAN",
+  "simMatch": ["DA40", "DA-40"],
+  "simBriefAirframe": "DA4N",
+  "operatingEmptyKg": 897,
+  "maxZeroFuelKg": 1265,
+  "maxTakeoffKg": 1310,
+  "maxLandingKg": 1280,
+  "maxFuelKg": 118,
+  "fuelType": "jetA",
+  "passengerSeats": 3,
+  "maxCargoKg": 40,
+  "crewCount": 1,
+  "cruiseKtas": 148,
+  "fuelBurnKgPerHour": 20,
+  "taxiFuelKg": 2,
+  "minRunwayM": 638,
+  "surfaces": ["paved", "grass"],
+  "tags": ["pax", "piston", "single_engine", "trainer"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 550000, "leasePerMonth": 5000, "rentPerBlockHour": 220, "maintenancePerFlightHour": 45, "insurancePerMonth": 400 }
+}

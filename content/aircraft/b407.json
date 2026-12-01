@@ -1,0 +1,26 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "b407",
+  "name": "Bell 407",
+  "icaoType": "B407",
+  "deliveryAirport": "CYMX",
+  "simMatch": ["Bell 407", "B407"],
+  "operatingEmptyKg": 1215,
+  "maxZeroFuelKg": 2268,
+  "maxTakeoffKg": 2268,
+  "maxLandingKg": 2268,
+  "maxFuelKg": 390,
+  "fuelType": "jetA",
+  "passengerSeats": 6,
+  "maxCargoKg": 120,
+  "crewCount": 1,
+  "cruiseKtas": 133,
+  "fuelBurnKgPerHour": 170,
+  "taxiFuelKg": 8,
+  "minRunwayM": 0,
+  "surfaces": ["paved", "grass", "gravel", "dirt", "snow"],
+  "tags": ["pax", "helicopter", "turbine", "single_engine", "unpaved_ok", "medevac"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 3800000, "leasePerMonth": 34000, "rentPerBlockHour": 1700, "maintenancePerFlightHour": 420, "insurancePerMonth": 3000 }
+}

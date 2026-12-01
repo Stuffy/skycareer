@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "dc3",
+  "name": "Douglas DC-3",
+  "icaoType": "DC3",
+  "simMatch": ["DC-3", "DC3"],
+  "simBriefAirframe": "DC3",
+  "operatingEmptyKg": 7793,
+  "maxZeroFuelKg": 11793,
+  "maxTakeoffKg": 12701,
+  "maxLandingKg": 12701,
+  "maxFuelKg": 2237,
+  "fuelType": "avGas",
+  "passengerSeats": 21,
+  "maxCargoKg": 2700,
+  "crewCount": 2,
+  "cabinCrewCount": 1,
+  "cruiseKtas": 180,
+  "fuelBurnKgPerHour": 245,
+  "taxiFuelKg": 15,
+  "minRunwayM": 762,
+  "surfaces": ["paved", "grass", "gravel", "dirt"],
+  "tags": ["pax", "cargo", "piston", "multi_engine", "unpaved_ok", "utility"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 1200000, "leasePerMonth": 15000, "rentPerBlockHour": 1500, "maintenancePerFlightHour": 400, "insurancePerMonth": 1500 }
+}

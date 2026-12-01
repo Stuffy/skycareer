@@ -14,6 +14,13 @@ All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://
   early on the aircraft page and are settled automatically when you sell.
 - **Used aircraft:** a new set of used aircraft every game week at airports within 1,500 nm of your home base – older,
   with hours and wear, but far cheaper than new. Buy or finance them, then have them delivered or pick them up.
+- **27 new aircraft profiles** covering the MSFS 2024 Standard edition: A310, A321LR, A330-200/-300, A330-300P2F,
+  BelugaXL, A400M, 737 MAX 8, 747-8, DC-3, Citation CJ4, Vision Jet, TBM 930, PC-12, PC-6, Twin Otter, Beaver, Goose,
+  Bonanza G36, Corvalis TT, DA40 NG, DA62, XCub, Optica, H125, Bell 407 and R66. Weights and performance come from
+  SimBrief where available. Payload stations aren't set yet – load via the sim's payload page or take the stations
+  from the sim in the profile editor.
+- **Sim detection exclusions:** a profile can name title parts it must not match (e.g. "P2F"), so variants with their
+  own profile are told apart.
 
 ### Changed
 - **Lease and insurance per block hour:** since game time only moves while you fly, monthly rates cost almost nothing

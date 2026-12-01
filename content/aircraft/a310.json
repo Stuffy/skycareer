@@ -1,0 +1,28 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "a310",
+  "name": "Airbus A310-300",
+  "icaoType": "A310",
+  "deliveryAirport": "LFBO",
+  "simMatch": ["A310"],
+  "simBriefAirframe": "A310",
+  "operatingEmptyKg": 87054,
+  "maxZeroFuelKg": 114020,
+  "maxTakeoffKg": 157027,
+  "maxLandingKg": 124021,
+  "maxFuelKg": 60392,
+  "fuelType": "jetA",
+  "passengerSeats": 220,
+  "maxCargoKg": 12000,
+  "crewCount": 2,
+  "cabinCrewCount": 6,
+  "cruiseKtas": 459,
+  "fuelBurnKgPerHour": 4296,
+  "taxiFuelKg": 300,
+  "minRunwayM": 2743,
+  "surfaces": ["paved"],
+  "tags": ["pax", "cargo", "jet", "airliner", "multi_engine", "pressurized"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 75000000, "leasePerMonth": 300000, "rentPerBlockHour": 9000, "maintenancePerFlightHour": 1400, "insurancePerMonth": 35000 }
+}

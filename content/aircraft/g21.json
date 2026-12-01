@@ -1,0 +1,25 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "g21",
+  "name": "Grumman G-21A Goose",
+  "icaoType": "G21",
+  "simMatch": ["Goose", "G-21", "G21"],
+  "operatingEmptyKg": 2466,
+  "maxZeroFuelKg": 3629,
+  "maxTakeoffKg": 3629,
+  "maxLandingKg": 3629,
+  "maxFuelKg": 600,
+  "fuelType": "avGas",
+  "passengerSeats": 6,
+  "maxCargoKg": 200,
+  "crewCount": 1,
+  "cruiseKtas": 165,
+  "fuelBurnKgPerHour": 110,
+  "taxiFuelKg": 8,
+  "minRunwayM": 500,
+  "surfaces": ["paved", "grass", "water"],
+  "tags": ["pax", "piston", "multi_engine", "amphibian"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 1500000, "leasePerMonth": 15000, "rentPerBlockHour": 700, "maintenancePerFlightHour": 250, "insurancePerMonth": 1500 }
+}

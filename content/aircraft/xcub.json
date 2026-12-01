@@ -1,0 +1,26 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "xcub",
+  "name": "CubCrafters XCub",
+  "icaoType": "CUBX",
+  "deliveryAirport": "KYKM",
+  "simMatch": ["XCub", "CUBX"],
+  "operatingEmptyKg": 590,
+  "maxZeroFuelKg": 1043,
+  "maxTakeoffKg": 1043,
+  "maxLandingKg": 1043,
+  "maxFuelKg": 136,
+  "fuelType": "avGas",
+  "passengerSeats": 1,
+  "maxCargoKg": 100,
+  "crewCount": 1,
+  "cruiseKtas": 135,
+  "fuelBurnKgPerHour": 30,
+  "taxiFuelKg": 2,
+  "minRunwayM": 150,
+  "surfaces": ["paved", "grass", "gravel", "dirt", "snow"],
+  "tags": ["pax", "cargo", "piston", "single_engine", "stol", "unpaved_ok", "utility"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 400000, "leasePerMonth": 4000, "rentPerBlockHour": 180, "maintenancePerFlightHour": 40, "insurancePerMonth": 350 }
+}

@@ -1,0 +1,28 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "b38m",
+  "name": "Boeing 737 MAX 8",
+  "icaoType": "B38M",
+  "deliveryAirport": "KRNT",
+  "simMatch": ["737 MAX", "B38M"],
+  "simBriefAirframe": "B38M",
+  "operatingEmptyKg": 43629,
+  "maxZeroFuelKg": 65952,
+  "maxTakeoffKg": 82645,
+  "maxLandingKg": 69309,
+  "maxFuelKg": 20726,
+  "fuelType": "jetA",
+  "passengerSeats": 172,
+  "maxCargoKg": 6000,
+  "crewCount": 2,
+  "cabinCrewCount": 4,
+  "cruiseKtas": 447,
+  "fuelBurnKgPerHour": 2331,
+  "taxiFuelKg": 200,
+  "minRunwayM": 2530,
+  "surfaces": ["paved"],
+  "tags": ["pax", "jet", "airliner", "multi_engine", "pressurized"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 120000000, "leasePerMonth": 420000, "rentPerBlockHour": 10000, "maintenancePerFlightHour": 1150, "insurancePerMonth": 48000 }
+}

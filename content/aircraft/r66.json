@@ -1,0 +1,26 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "r66",
+  "name": "Robinson R66",
+  "icaoType": "R66",
+  "deliveryAirport": "KTOA",
+  "simMatch": ["R66"],
+  "operatingEmptyKg": 581,
+  "maxZeroFuelKg": 1225,
+  "maxTakeoffKg": 1225,
+  "maxLandingKg": 1225,
+  "maxFuelKg": 224,
+  "fuelType": "jetA",
+  "passengerSeats": 4,
+  "maxCargoKg": 50,
+  "crewCount": 1,
+  "cruiseKtas": 110,
+  "fuelBurnKgPerHour": 75,
+  "taxiFuelKg": 4,
+  "minRunwayM": 0,
+  "surfaces": ["paved", "grass", "gravel", "dirt", "snow"],
+  "tags": ["pax", "helicopter", "turbine", "single_engine", "unpaved_ok"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 1400000, "leasePerMonth": 13000, "rentPerBlockHour": 650, "maintenancePerFlightHour": 160, "insurancePerMonth": 1100 }
+}

@@ -1,0 +1,28 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "a21n",
+  "name": "Airbus A321LR",
+  "icaoType": "A21N",
+  "deliveryAirport": "EDHI",
+  "simMatch": ["A321", "A21N"],
+  "simBriefAirframe": "A21N",
+  "operatingEmptyKg": 49989,
+  "maxZeroFuelKg": 75600,
+  "maxTakeoffKg": 93500,
+  "maxLandingKg": 79200,
+  "maxFuelKg": 23662,
+  "fuelType": "jetA",
+  "passengerSeats": 206,
+  "maxCargoKg": 7000,
+  "crewCount": 2,
+  "cabinCrewCount": 5,
+  "cruiseKtas": 447,
+  "fuelBurnKgPerHour": 2336,
+  "taxiFuelKg": 200,
+  "minRunwayM": 2679,
+  "surfaces": ["paved"],
+  "tags": ["pax", "jet", "airliner", "multi_engine", "pressurized"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 130000000, "leasePerMonth": 450000, "rentPerBlockHour": 11000, "maintenancePerFlightHour": 1250, "insurancePerMonth": 52000 }
+}

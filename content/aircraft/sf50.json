@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "sf50",
+  "name": "Cirrus Vision Jet SF50",
+  "icaoType": "SF50",
+  "deliveryAirport": "KDLH",
+  "simMatch": ["SF50", "Vision Jet"],
+  "simBriefAirframe": "SF50",
+  "operatingEmptyKg": 1598,
+  "maxZeroFuelKg": 2223,
+  "maxTakeoffKg": 2722,
+  "maxLandingKg": 2517,
+  "maxFuelKg": 907,
+  "fuelType": "jetA",
+  "passengerSeats": 6,
+  "maxCargoKg": 70,
+  "crewCount": 1,
+  "cruiseKtas": 305,
+  "fuelBurnKgPerHour": 213,
+  "taxiFuelKg": 10,
+  "minRunwayM": 973,
+  "surfaces": ["paved"],
+  "tags": ["pax", "jet", "business", "single_engine", "pressurized", "single_pilot"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 3200000, "leasePerMonth": 30000, "rentPerBlockHour": 1300, "maintenancePerFlightHour": 250, "insurancePerMonth": 2500 }
+}

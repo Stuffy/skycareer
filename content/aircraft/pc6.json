@@ -1,0 +1,26 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "pc6",
+  "name": "Pilatus PC-6 Porter",
+  "icaoType": "PC6T",
+  "deliveryAirport": "LSZC",
+  "simMatch": ["PC-6", "PC6", "Porter"],
+  "operatingEmptyKg": 1300,
+  "maxZeroFuelKg": 2800,
+  "maxTakeoffKg": 2800,
+  "maxLandingKg": 2800,
+  "maxFuelKg": 515,
+  "fuelType": "jetA",
+  "passengerSeats": 8,
+  "maxCargoKg": 1000,
+  "crewCount": 1,
+  "cruiseKtas": 125,
+  "fuelBurnKgPerHour": 130,
+  "taxiFuelKg": 8,
+  "minRunwayM": 250,
+  "surfaces": ["paved", "grass", "gravel", "dirt", "snow"],
+  "tags": ["pax", "cargo", "turboprop", "single_engine", "stol", "unpaved_ok", "utility"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 2200000, "leasePerMonth": 20000, "rentPerBlockHour": 800, "maintenancePerFlightHour": 200, "insurancePerMonth": 1600 }
+}

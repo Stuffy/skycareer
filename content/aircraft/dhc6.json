@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "dhc6",
+  "name": "De Havilland Canada DHC-6 Twin Otter",
+  "icaoType": "DHC6",
+  "deliveryAirport": "CYYC",
+  "simMatch": ["Twin Otter", "DHC-6", "DHC6"],
+  "simBriefAirframe": "DHC6",
+  "operatingEmptyKg": 3234,
+  "maxZeroFuelKg": 5171,
+  "maxTakeoffKg": 5670,
+  "maxLandingKg": 5534,
+  "maxFuelKg": 1361,
+  "fuelType": "jetA",
+  "passengerSeats": 19,
+  "maxCargoKg": 1500,
+  "crewCount": 2,
+  "cruiseKtas": 167,
+  "fuelBurnKgPerHour": 213,
+  "taxiFuelKg": 15,
+  "minRunwayM": 400,
+  "surfaces": ["paved", "grass", "gravel", "dirt", "snow"],
+  "tags": ["pax", "cargo", "turboprop", "multi_engine", "stol", "unpaved_ok", "utility"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 7500000, "leasePerMonth": 60000, "rentPerBlockHour": 2000, "maintenancePerFlightHour": 450, "insurancePerMonth": 4500 }
+}

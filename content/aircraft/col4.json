@@ -1,0 +1,26 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "col4",
+  "name": "Cessna 400 Corvalis TT",
+  "icaoType": "COL4",
+  "deliveryAirport": "KIDP",
+  "simMatch": ["Corvalis", "COL4"],
+  "operatingEmptyKg": 1100,
+  "maxZeroFuelKg": 1633,
+  "maxTakeoffKg": 1633,
+  "maxLandingKg": 1633,
+  "maxFuelKg": 277,
+  "fuelType": "avGas",
+  "passengerSeats": 3,
+  "maxCargoKg": 55,
+  "crewCount": 1,
+  "cruiseKtas": 235,
+  "fuelBurnKgPerHour": 55,
+  "taxiFuelKg": 3,
+  "minRunwayM": 600,
+  "surfaces": ["paved"],
+  "tags": ["pax", "piston", "single_engine"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 900000, "leasePerMonth": 8500, "rentPerBlockHour": 330, "maintenancePerFlightHour": 70, "insurancePerMonth": 700 }
+}

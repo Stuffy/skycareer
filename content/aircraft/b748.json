@@ -1,0 +1,28 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "b748",
+  "name": "Boeing 747-8 Intercontinental",
+  "icaoType": "B748",
+  "deliveryAirport": "KPAE",
+  "simMatch": ["747-8", "B748"],
+  "simBriefAirframe": "B748",
+  "operatingEmptyKg": 219958,
+  "maxZeroFuelKg": 295289,
+  "maxTakeoffKg": 447696,
+  "maxLandingKg": 312072,
+  "maxFuelKg": 193280,
+  "fuelType": "jetA",
+  "passengerSeats": 380,
+  "maxCargoKg": 30000,
+  "crewCount": 2,
+  "cabinCrewCount": 14,
+  "cruiseKtas": 488,
+  "fuelBurnKgPerHour": 9752,
+  "taxiFuelKg": 600,
+  "minRunwayM": 3170,
+  "surfaces": ["paved"],
+  "tags": ["pax", "cargo", "jet", "airliner", "multi_engine", "pressurized"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 400000000, "leasePerMonth": 1400000, "rentPerBlockHour": 33000, "maintenancePerFlightHour": 4000, "insurancePerMonth": 160000 }
+}

@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "da62",
+  "name": "Diamond DA62",
+  "icaoType": "DA62",
+  "deliveryAirport": "LOAN",
+  "simMatch": ["DA62", "DA-62"],
+  "simBriefAirframe": "DA62",
+  "operatingEmptyKg": 1485,
+  "maxZeroFuelKg": 2200,
+  "maxTakeoffKg": 2300,
+  "maxLandingKg": 2300,
+  "maxFuelKg": 270,
+  "fuelType": "jetA",
+  "passengerSeats": 6,
+  "maxCargoKg": 100,
+  "crewCount": 1,
+  "cruiseKtas": 192,
+  "fuelBurnKgPerHour": 45,
+  "taxiFuelKg": 4,
+  "minRunwayM": 833,
+  "surfaces": ["paved", "grass"],
+  "tags": ["pax", "piston", "multi_engine"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 1400000, "leasePerMonth": 13000, "rentPerBlockHour": 480, "maintenancePerFlightHour": 100, "insurancePerMonth": 1000 }
+}

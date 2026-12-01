@@ -1,0 +1,28 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "a332",
+  "name": "Airbus A330-200",
+  "icaoType": "A332",
+  "deliveryAirport": "LFBO",
+  "simMatch": ["A330-200", "A332"],
+  "simBriefAirframe": "A332",
+  "operatingEmptyKg": 122415,
+  "maxZeroFuelKg": 170000,
+  "maxTakeoffKg": 233000,
+  "maxLandingKg": 182000,
+  "maxFuelKg": 111272,
+  "fuelType": "jetA",
+  "passengerSeats": 250,
+  "maxCargoKg": 18000,
+  "crewCount": 2,
+  "cabinCrewCount": 8,
+  "cruiseKtas": 459,
+  "fuelBurnKgPerHour": 5670,
+  "taxiFuelKg": 400,
+  "minRunwayM": 2652,
+  "surfaces": ["paved"],
+  "tags": ["pax", "cargo", "jet", "airliner", "multi_engine", "pressurized"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 240000000, "leasePerMonth": 800000, "rentPerBlockHour": 19000, "maintenancePerFlightHour": 2200, "insurancePerMonth": 95000 }
+}

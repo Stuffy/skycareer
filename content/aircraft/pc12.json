@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "pc12",
+  "name": "Pilatus PC-12 NGX",
+  "icaoType": "PC12",
+  "deliveryAirport": "LSZC",
+  "simMatch": ["PC-12", "PC12"],
+  "simBriefAirframe": "PC12",
+  "operatingEmptyKg": 2496,
+  "maxZeroFuelKg": 4100,
+  "maxTakeoffKg": 4740,
+  "maxLandingKg": 4500,
+  "maxFuelKg": 1227,
+  "fuelType": "jetA",
+  "passengerSeats": 9,
+  "maxCargoKg": 400,
+  "crewCount": 1,
+  "cruiseKtas": 285,
+  "fuelBurnKgPerHour": 236,
+  "taxiFuelKg": 15,
+  "minRunwayM": 940,
+  "surfaces": ["paved", "grass", "gravel", "dirt"],
+  "tags": ["pax", "cargo", "turboprop", "single_engine", "pressurized", "unpaved_ok", "utility", "business", "medevac"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 5500000, "leasePerMonth": 50000, "rentPerBlockHour": 1800, "maintenancePerFlightHour": 350, "insurancePerMonth": 3800 }
+}

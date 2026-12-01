@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "cj4",
+  "name": "Cessna Citation CJ4",
+  "icaoType": "C25C",
+  "deliveryAirport": "KICT",
+  "simMatch": ["CJ4", "C25C"],
+  "simBriefAirframe": "C25C",
+  "operatingEmptyKg": 4578,
+  "maxZeroFuelKg": 5670,
+  "maxTakeoffKg": 7761,
+  "maxLandingKg": 7103,
+  "maxFuelKg": 2644,
+  "fuelType": "jetA",
+  "passengerSeats": 8,
+  "maxCargoKg": 450,
+  "crewCount": 1,
+  "cruiseKtas": 447,
+  "fuelBurnKgPerHour": 635,
+  "taxiFuelKg": 25,
+  "minRunwayM": 1036,
+  "surfaces": ["paved"],
+  "tags": ["pax", "jet", "business", "multi_engine", "pressurized", "single_pilot"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 11000000, "leasePerMonth": 95000, "rentPerBlockHour": 3200, "maintenancePerFlightHour": 600, "insurancePerMonth": 7000 }
+}

@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "tbm930",
+  "name": "Daher TBM 930",
+  "icaoType": "TBM9",
+  "deliveryAirport": "LFBT",
+  "simMatch": ["TBM 930", "TBM930", "TBM9"],
+  "simBriefAirframe": "TBM9",
+  "operatingEmptyKg": 2015,
+  "maxZeroFuelKg": 2736,
+  "maxTakeoffKg": 3354,
+  "maxLandingKg": 3186,
+  "maxFuelKg": 888,
+  "fuelType": "jetA",
+  "passengerSeats": 5,
+  "maxCargoKg": 100,
+  "crewCount": 1,
+  "cruiseKtas": 301,
+  "fuelBurnKgPerHour": 191,
+  "taxiFuelKg": 10,
+  "minRunwayM": 741,
+  "surfaces": ["paved", "grass"],
+  "tags": ["pax", "turboprop", "business", "single_engine", "pressurized"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 4200000, "leasePerMonth": 38000, "rentPerBlockHour": 1400, "maintenancePerFlightHour": 300, "insurancePerMonth": 3000 }
+}

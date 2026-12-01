@@ -1,0 +1,27 @@
+// Weights and performance from SimBrief's default airframe (empty weight minus the pilots); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "be36",
+  "name": "Beechcraft Bonanza G36",
+  "icaoType": "BE36",
+  "deliveryAirport": "KBEC",
+  "simMatch": ["Bonanza", "G36", "BE36"],
+  "simBriefAirframe": "BE36",
+  "operatingEmptyKg": 888,
+  "maxZeroFuelKg": 1633,
+  "maxTakeoffKg": 1633,
+  "maxLandingKg": 1633,
+  "maxFuelKg": 202,
+  "fuelType": "avGas",
+  "passengerSeats": 5,
+  "maxCargoKg": 80,
+  "crewCount": 1,
+  "cruiseKtas": 176,
+  "fuelBurnKgPerHour": 45,
+  "taxiFuelKg": 3,
+  "minRunwayM": 622,
+  "surfaces": ["paved", "grass"],
+  "tags": ["pax", "piston", "single_engine"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 1000000, "leasePerMonth": 9000, "rentPerBlockHour": 320, "maintenancePerFlightHour": 70, "insurancePerMonth": 700 }
+}

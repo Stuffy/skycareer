@@ -1,0 +1,27 @@
+// SimBrief's A330-300 (fuel, performance) with the P2F's published freighter weights; stations unverified, take them from the sim in the profile editor.
+{
+  "id": "a333f",
+  "name": "Airbus A330-300P2F",
+  "icaoType": "A333",
+  "deliveryAirport": "EDDC",
+  "simMatch": ["A330-300P2F", "P2F"],
+  "simBriefAirframe": "A333",
+  "operatingEmptyKg": 117000,
+  "maxZeroFuelKg": 178000,
+  "maxTakeoffKg": 233000,
+  "maxLandingKg": 187000,
+  "maxFuelKg": 78024,
+  "fuelType": "jetA",
+  "passengerSeats": 0,
+  "maxCargoKg": 61000,
+  "crewCount": 2,
+  "cruiseKtas": 459,
+  "fuelBurnKgPerHour": 5352,
+  "taxiFuelKg": 400,
+  "minRunwayM": 2679,
+  "surfaces": ["paved"],
+  "tags": ["cargo", "jet", "multi_engine", "pressurized"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 250000000, "leasePerMonth": 820000, "rentPerBlockHour": 19500, "maintenancePerFlightHour": 2300, "insurancePerMonth": 98000 }
+}

@@ -74,7 +74,7 @@
     private string? SimTitle => Monitor.Connection == ConnectionState.Connected && Monitor.Latest is { AircraftTitle.Length: > 0 } t ? t.AircraftTitle : null;
 
     private AircraftProfile? Recognized => SimTitle is { } title
-        ? Store.Current.Aircraft.FirstOrDefault(a => a.SimMatch.Any(m => m.Length > 0 && title.Contains(m, StringComparison.OrdinalIgnoreCase)))
+        ? Store.Current.Aircraft.FirstOrDefault(a => a.MatchesSimTitle(title))
         : null;
 
     protected override Task LoadAsync() => Task.CompletedTask;

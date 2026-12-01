@@ -1,0 +1,25 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "optica",
+  "name": "Edgley EA-7 Optica",
+  "icaoType": "EDGO",
+  "simMatch": ["Optica", "EDGO"],
+  "operatingEmptyKg": 950,
+  "maxZeroFuelKg": 1315,
+  "maxTakeoffKg": 1315,
+  "maxLandingKg": 1315,
+  "maxFuelKg": 130,
+  "fuelType": "avGas",
+  "passengerSeats": 2,
+  "maxCargoKg": 30,
+  "crewCount": 1,
+  "cruiseKtas": 70,
+  "fuelBurnKgPerHour": 30,
+  "taxiFuelKg": 2,
+  "minRunwayM": 500,
+  "surfaces": ["paved", "grass"],
+  "tags": ["pax", "piston", "single_engine"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 350000, "leasePerMonth": 3500, "rentPerBlockHour": 170, "maintenancePerFlightHour": 40, "insurancePerMonth": 320 }
+}

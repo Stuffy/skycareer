@@ -254,10 +254,8 @@
     private Task ReadAircraft() => Run(async () =>
     {
         _snapshot = await Monitor.Inspector!.ReadAircraftAsync();
-        _matched = Content.Aircraft.FirstOrDefault(a => a.SimMatch.Any(m =>
-            _snapshot.Title.Contains(m, StringComparison.OrdinalIgnoreCase) ||
-            _snapshot.AtcModel.Contains(m, StringComparison.OrdinalIgnoreCase) ||
-            _snapshot.AtcType.Contains(m, StringComparison.OrdinalIgnoreCase)));
+        _matched = Content.Aircraft.FirstOrDefault(a =>
+            a.MatchesSimTitle(_snapshot.Title) || a.MatchesSimTitle(_snapshot.AtcModel) || a.MatchesSimTitle(_snapshot.AtcType));
         if (_matched is not null) _profileId = _matched.Id;
     });
 

@@ -33,6 +33,15 @@ public class ProfileToolsTests
     }
 
     [Fact]
+    public void Sim_exclude_keeps_a_variant_with_its_own_profile_apart()
+    {
+        var pax = Profile() with { SimMatch = ["A330-300"], SimExclude = ["P2F"] };
+        Assert.True(pax.MatchesSimTitle("iniBuilds Airbus A330-300 House Livery"));
+        Assert.False(pax.MatchesSimTitle("iniBuilds Airbus A330-300P2F House Livery"));
+        Assert.False(pax.MatchesSimTitle(null));
+    }
+
+    [Fact]
     public void Seat_mismatch_is_only_a_warning()
     {
         var issues = AircraftProfileValidator.Validate(Profile() with { PassengerSeats = 6 });

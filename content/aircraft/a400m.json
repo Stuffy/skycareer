@@ -1,0 +1,26 @@
+// Published-spec approximations (not in SimBrief's type list); stations unverified, take them from the sim in the profile editor.
+{
+  "id": "a400m",
+  "name": "Airbus A400M Atlas",
+  "icaoType": "A400",
+  "deliveryAirport": "LEZL",
+  "simMatch": ["A400M", "A400"],
+  "operatingEmptyKg": 78600,
+  "maxZeroFuelKg": 115600,
+  "maxTakeoffKg": 141000,
+  "maxLandingKg": 122000,
+  "maxFuelKg": 50500,
+  "fuelType": "jetA",
+  "passengerSeats": 0,
+  "maxCargoKg": 37000,
+  "crewCount": 2,
+  "cruiseKtas": 420,
+  "fuelBurnKgPerHour": 3600,
+  "taxiFuelKg": 300,
+  "minRunwayM": 1000,
+  "surfaces": ["paved", "grass", "gravel", "dirt"],
+  "tags": ["cargo", "turboprop", "multi_engine", "pressurized", "unpaved_ok", "military"],
+  "loading": "manual",
+  "stations": [],
+  "economics": { "purchasePriceNew": 160000000, "leasePerMonth": 600000, "rentPerBlockHour": 15000, "maintenancePerFlightHour": 2500, "insurancePerMonth": 70000 }
+}

@@ -155,6 +155,8 @@
   "ID (file name)": "ID (Dateiname)",
   "ICAO type": "ICAO-Typ",
   "Sim detection (parts of the title/ATC model, comma-separated)": "Sim-Erkennung (Teile des Titels/ATC-Modells, kommagetrennt)",
+  "Not for titles containing (comma-separated)": "Nicht bei Titeln mit (kommagetrennt)",
+  "For variants with their own profile, e.g. “P2F” for the freighter.": "Für Varianten mit eigenem Profil, z. B. „P2F“ für den Frachter.",
   "Weights & fuel": "Gewichte & Treibstoff",
   "Empty weight kg": "Leergewicht kg",
   "Fuel capacity kg": "Tankkapazität kg",

@@ -182,6 +182,10 @@
                 }
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Busy" Href="@($"fleet?relocate={f.Id}")">@T("Change location")</MudButton>
+                    @if (f.LoanBalance > 0)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Busy" OnClick="PayOffLoan">@T("Pay off loan")</MudButton>
+                    }
                     <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="Busy" OnClick="DisposeAircraft">@FleetTexts.DisposeAction(f.Ownership)</MudButton>
                 </MudStack>
             </MudPaper>
@@ -266,6 +270,12 @@ else if (_missing)
         yield return (T("Next check"), f.Ownership == Ownership.Rented ? T("incl.") : F("in {0:N0} h", Math.Max(0, FleetEconomics.CheckIntervalHours(p) - f.HoursSinceCheck)), false);
         yield return (f.Ownership == Ownership.Owned ? T("Market value") : T("Rate"), FleetTexts.Value(f, p, _gameTime), false);
         if (f.Ownership == Ownership.Owned) yield return (T("Sale proceeds"), Eur(FleetEconomics.SaleValue(p, f, _gameTime)), false);
+        if (f.LoanBalance > 0)
+        {
+            var (interest, principal) = Financing.Installment(p, f, 1);
+            yield return (T("Loan balance"), Eur(f.LoanBalance), false);
+            yield return (T("Loan installment/BH"), F("{0} ({1} principal + {2} interest)", Eur(interest + principal), Eur(principal), Eur(interest)), false);
+        }
         if (f.Ownership != Ownership.Rented) yield return (T("Fixed costs/BH"), Eur(FleetEconomics.FixedCostPerBlockHour(p, f)), false);
         yield return (T("Maintenance reserve/FH"), Eur(CostModel.Maintenance(_economy, p, 1, f.EffectiveCondition)), f.EffectiveCondition < 70);
     }
@@ -283,6 +293,14 @@ else if (_missing)
         Run(() => Career.RepairComponentsAsync(Id, ids), F("{0} is being repaired.", what));
 
     private Task RepairAll() => Run(() => Career.RepairAsync(Id), F("{0} is being repaired (1 day).", _details!.Aircraft.Registration));
+
+    private async Task PayOffLoan()
+    {
+        var f = _details!.Aircraft;
+        if (await Dialogs.ShowMessageBoxAsync(T("Pay off loan"), F("Pay off the loan of {0} ({1}) now?", f.Registration, Eur(f.LoanBalance)),
+                yesText: T("Pay off"), cancelText: T("Cancel")) == true)
+            await Run(() => Career.RepayLoanAsync(f.Id), F("The loan of {0} is paid off.", f.Registration));
+    }
 
     private async Task DisposeAircraft()
     {

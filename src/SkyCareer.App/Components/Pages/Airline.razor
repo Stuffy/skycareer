@@ -77,6 +77,8 @@
                     <tr><td>@T("Flight costs")</td><td>@Eur(o.Costs)</td></tr>
                     <tr><td>@T("Reputation")</td><td>@F("{0} (+{1:P0} pay on new jobs)", o.Reputation, o.PayBonus)</td></tr>
                     <tr><td>@T("Cash")</td><td>@Eur(o.Cash)</td></tr>
+                    <tr><td>@T("Aircraft loans")</td><td>@Eur(o.Debt)</td></tr>
+                    <tr><td>@T("Credit limit")</td><td>@F("{0} ({1} available)", Eur(o.CreditLimit), Eur(Math.Max(0, o.CreditLimit - o.Debt)))</td></tr>
                 </tbody>
             </MudSimpleTable>
         </MudPaper>

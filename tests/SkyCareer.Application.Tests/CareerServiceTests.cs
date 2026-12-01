@@ -1644,6 +1644,61 @@ public sealed class CareerServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_financed_aircraft_is_repaid_per_flight_and_paid_off_on_sale()
+    {
+        await NewCareer(CareerPace.Rapid); // 1.75 M € starting capital
+        var plane = await _svc.AcquireAircraftAsync("c208b", Ownership.Owned, finance: new FinanceTerms(0.2m, 10));
+        Assert.Equal(2_320_000m, plane.LoanBalance);
+        Assert.Equal(1_750_000m - 580_000m, (await _svc.GetCareerAsync()).Cash);
+        Assert.Equal(2_320_000m, (await _svc.GetCreditAsync()).Debt);
+
+        await _svc.RefreshMarketAsync(new Random(3));
+        var job = (await OffersAsync()).First();
+        var dest = (await _svc.FindAirportAsync(job.Destination))!;
+        await _svc.AcceptAsync(job.Id);
+        await _svc.StartFlightAsync(job.Id);
+        var s = await _svc.CompleteFlightAsync(job.Id, new FlightResult
+        {
+            BlockTime = TimeSpan.FromHours(2), AirTime = TimeSpan.FromHours(1.7), DistanceFlownNm = job.DistanceNm,
+            FuelUsedKg = 300, TouchdownFpm = -150, MaxGForce = 1.2, FinalPosition = dest.Position, Parked = true
+        });
+
+        // C208: 9,600 BH term → 241.67 €/BH principal; 2.32 M € × 6 % / 960 BH = 145 €/BH interest.
+        Assert.Equal(-290m, s.Lines.Single(l => l.Category == LedgerCategory.Interest).Amount);
+        Assert.DoesNotContain(s.Lines, l => l.Category == LedgerCategory.LoanRepayment);
+        var ledger = await _svc.GetLedgerAsync();
+        Assert.Equal(-483.34m, ledger.Single(l => l.Category == LedgerCategory.LoanRepayment).Amount);
+        var flown = (await _svc.GetFleetAsync()).Single();
+        Assert.Equal(2_320_000m - 483.34m, flown.LoanBalance);
+        Assert.Equal(ledger.Sum(l => l.Amount), (await _svc.GetCareerAsync()).Cash);
+
+        var cash = (await _svc.GetCareerAsync()).Cash;
+        var proceeds = await _svc.DisposeAircraftAsync(flown.Id);
+        Assert.True(proceeds > 0);
+        Assert.Equal(cash + proceeds, (await _svc.GetCareerAsync()).Cash);
+        Assert.Equal(0m, (await _svc.GetCreditAsync()).Debt);
+    }
+
+    [Fact]
+    public async Task Financing_needs_the_down_payment_and_stays_within_the_credit_limit()
+    {
+        await NewCareer(); // 350,000 €, reputation 10: the bank lends 1.4 × equity
+        await Assert.ThrowsAsync<CareerException>(() => _svc.AcquireAircraftAsync("c208b", Ownership.Owned, finance: Financing.Default));
+
+        var first = await _svc.AcquireAircraftAsync("c172", Ownership.Owned, finance: new FinanceTerms(0.2m, 5));
+        Assert.Equal(360_000m, first.LoanBalance);
+        var credit = await _svc.GetCreditAsync();
+        Assert.Equal(490_000m, credit.CreditLimit);
+        Assert.Equal(130_000m, credit.Available);
+        var refused = await Assert.ThrowsAsync<CareerException>(() => _svc.AcquireAircraftAsync("c172", Ownership.Owned, finance: Financing.Default));
+        Assert.Contains("credit limit", refused.Message);
+
+        // Paying the loan off early frees the credit again.
+        Assert.Equal(100_000m, await _svc.RepayLoanAsync(first.Id, 100_000m));
+        Assert.Equal(260_000m, (await _svc.GetFleetAsync()).Single().LoanBalance);
+    }
+
+    [Fact]
     public async Task Selling_returns_dealer_value_and_cancel_costs_ten_percent()
     {
         await NewCareer(CareerPace.Relaxed); // a new C172 (450,000 €) exceeds the realistic starting capital

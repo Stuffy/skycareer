@@ -91,13 +91,20 @@ public static class FleetEconomics
     public static decimal InsurancePerBlockHour(AircraftProfile a, FleetAircraft f) =>
         f.Ownership == Ownership.Rented ? 0 : Math.Round(a.Economics.InsurancePerMonth / (decimal)UtilizationHoursPerMonth(a), 2);
 
-    /// <summary>Lease and insurance per block hour.</summary>
-    public static decimal FixedCostPerBlockHour(AircraftProfile a, FleetAircraft f) => LeasePerBlockHour(a, f) + InsurancePerBlockHour(a, f);
+    /// <summary>Lease, insurance and loan installment (interest + principal at the current balance) per block hour.</summary>
+    public static decimal FixedCostPerBlockHour(AircraftProfile a, FleetAircraft f)
+    {
+        var (interest, principal) = Financing.Installment(a, f, 1);
+        return LeasePerBlockHour(a, f) + InsurancePerBlockHour(a, f) + interest + principal;
+    }
 
     /// <summary>Security deposit when leasing: two monthly rates, refunded when the aircraft is handed back.</summary>
     public static decimal LeaseDeposit(AircraftProfile a) => a.Economics.LeasePerMonth * 2;
 
-    /// <summary>The lease and insurance lines of a flight (positive costs, zero lines left out).</summary>
+    /// <summary>
+    /// The lease, insurance and loan interest lines of a flight (positive costs, zero lines left out). The loan principal
+    /// is no cost: <c>CareerService</c> books it as <see cref="LedgerCategory.LoanRepayment"/> and lowers the balance.
+    /// </summary>
     public static IEnumerable<CostLine> FixedCostLines(AircraftProfile a, FleetAircraft f, double blockHours)
     {
         var h = (decimal)Math.Max(0, blockHours);
@@ -105,5 +112,7 @@ public static class FleetEconomics
         if (lease > 0) yield return new(LedgerCategory.Lease, lease, L.F("Lease rate {0:0.0} BH", blockHours));
         decimal insurance = Math.Round(InsurancePerBlockHour(a, f) * h, 2);
         if (insurance > 0) yield return new(LedgerCategory.Insurance, insurance, L.F("Insurance {0:0.0} BH", blockHours));
+        var (interest, _) = Financing.Installment(a, f, blockHours);
+        if (interest > 0) yield return new(LedgerCategory.Interest, interest, L.F("Loan interest {0:0.0} BH", blockHours));
     }
 }

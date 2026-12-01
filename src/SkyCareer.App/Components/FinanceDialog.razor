@@ -1,0 +1,80 @@
+@* Choose down payment and term for a financed purchase; returns the FinanceTerms or cancels. *@
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            @F("{0} for {1}. The loan is repaid per block hour flown, with {2:P0} interest a year on the balance; it can be paid off early at any time.",
+                Profile.Name, Eur(Price), Financing.AnnualInterestRate)
+        </MudText>
+        <MudGrid>
+            <MudItem xs="6">
+                <MudSelect T="decimal" @bind-Value="_share" Label="@T("Down payment")" Variant="Variant.Outlined">
+                    @foreach (var s in Financing.DownPaymentShares)
+                    {
+                        <MudSelectItem Value="s">@s.ToString("P0")</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6">
+                <MudSelect T="int" @bind-Value="_years" Label="@T("Term")" Variant="Variant.Outlined">
+                    @foreach (var y in Financing.TermsYears)
+                    {
+                        <MudSelectItem Value="y">@F("{0} years", y)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        <MudSimpleTable Dense="true" Class="mt-3">
+            <tbody>
+                <tr><td>@T("Down payment")</td><td class="@(Quote.DownPayment > Cash ? "bad" : "")">@Eur(Quote.DownPayment)</td></tr>
+                <tr><td>@T("Loan")</td><td class="@(Quote.Loan > Credit.Available ? "bad" : "")">@Eur(Quote.Loan)</td></tr>
+                <tr><td>@T("Installment per block hour")</td><td>@F("{0} ({1} principal + {2} interest)", Eur(Quote.InstallmentPerBlockHour), Eur(Quote.PrincipalPerBlockHour), Eur(Quote.InterestPerBlockHour))</td></tr>
+                <tr><td>@T("Repaid after")</td><td>@F("{0:N0} block hours", Quote.TermBlockHours)</td></tr>
+                <tr><td>@T("Credit available")</td><td>@F("{0} of {1}", Eur(Credit.Available), Eur(Credit.CreditLimit))</td></tr>
+            </tbody>
+        </MudSimpleTable>
+        @if (Problem is { } problem)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">@problem</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@T("Cancel")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(Problem is not null)" OnClick="Ok">@T("Finance")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public AircraftProfile Profile { get; set; } = default!;
+    [Parameter] public decimal Price { get; set; }
+    [Parameter] public decimal Cash { get; set; }
+    [Parameter] public CreditStatus Credit { get; set; } = new(0, 0);
+
+    private decimal _share = Financing.Default.DownPaymentShare;
+    private int _years = Financing.Default.TermYears;
+
+    private FinanceTerms Terms => new(_share, _years);
+    private LoanQuote Quote => Financing.Quote(Profile, Price, Terms);
+
+    private string? Problem =>
+        Quote.DownPayment > Cash ? F("Not enough money for the down payment ({0}).", Eur(Quote.DownPayment))
+        : Quote.Loan > Credit.Available ? T("The loan exceeds the available credit. Choose a higher down payment, or raise the limit with equity and reputation.")
+        : null;
+
+    private void Ok() => Dialog.Close(DialogResult.Ok(Terms));
+    private void Cancel() => Dialog.Cancel();
+
+    /// <summary>Asks for the financing terms; null when cancelled.</summary>
+    public static async Task<FinanceTerms?> AskAsync(IDialogService dialogs, AircraftProfile profile, decimal price, decimal cash, CreditStatus credit)
+    {
+        var parameters = new DialogParameters<FinanceDialog>
+        {
+            { d => d.Profile, profile }, { d => d.Price, price }, { d => d.Cash, cash }, { d => d.Credit, credit }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var reference = await dialogs.ShowAsync<FinanceDialog>(L.T("Financing"), parameters, options);
+        var result = await reference.Result;
+        return result is { Canceled: false, Data: FinanceTerms terms } ? terms : null;
+    }
+}

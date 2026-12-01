@@ -196,6 +196,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         var flights = await db.Flights.Where(f => f.CareerId == career.Id).ToListAsync();
         int onTime = flights.Count(f => f.Outcome == FlightOutcome.Completed);
         int late = flights.Count(f => f.Outcome == FlightOutcome.Late);
+        var credit = await CreditOfAsync(db, career);
         return new AirlineOverview(
             fleet.Count(f => f.Ownership == Ownership.Owned), fleet.Count(f => f.Ownership == Ownership.Leased),
             fleet.Count(f => f.Ownership == Ownership.Rented),
@@ -203,7 +204,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             onTime + late == 0 ? null : onTime / (double)(onTime + late),
             flights.Count == 0 ? null : flights.Average(f => f.Score),
             flights.Sum(f => f.Revenue), flights.Sum(f => f.Costs),
-            career.Reputation, StandardMissionGenerator.ReputationFactor(career.Reputation) - 1, career.Cash);
+            career.Reputation, StandardMissionGenerator.ReputationFactor(career.Reputation) - 1, career.Cash, credit.Debt, credit.CreditLimit);
     }
 
     /// <summary>The career's market seed; careers from before seeds derive it from their id (stored at the first search).</summary>
@@ -338,7 +339,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
 
     /// <param name="delivery">How a bought or leased aircraft reaches the home base when its profile has a delivery airport.</param>
     public async Task<FleetAircraft> AcquireAircraftAsync(string profileId, Ownership ownership, string? registration = null,
-        DeliveryMode delivery = DeliveryMode.Delivered)
+        DeliveryMode delivery = DeliveryMode.Delivered, FinanceTerms? finance = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
@@ -358,9 +359,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         switch (ownership)
         {
             case Ownership.Owned:
-                if (career.Cash < e.PurchasePriceNew) throw new CareerException(L.F("Not enough money: {0} required.", L.Eur(e.PurchasePriceNew)));
-                aircraft.PurchasePrice = e.PurchasePriceNew;
-                Book(db, career, LedgerCategory.AircraftPurchase, -e.PurchasePriceNew, L.F("Purchase {0} {1}", profile.Name, aircraft.Registration), aircraft.Id);
+                await PayForAircraftAsync(db, career, aircraft, profile, e.PurchasePriceNew, finance, L.F("Purchase {0} {1}", profile.Name, aircraft.Registration));
                 break;
             case Ownership.Leased:
                 // The rate is charged per block hour with each flight; the deposit is refunded when the aircraft goes back.
@@ -383,7 +382,10 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         return aircraft;
     }
 
-    /// <summary>Sells an owned aircraft, ends a lease early (3 monthly rates fee) or returns a rental.</summary>
+    /// <summary>
+    /// Sells an owned aircraft (paying off its loan), ends a lease early (3 monthly rates fee, deposit back) or returns a
+    /// rental. Returns the net amount.
+    /// </summary>
     public async Task<decimal> DisposeAircraftAsync(Guid aircraftId)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -399,9 +401,16 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             Ownership.Leased => -aircraft.MonthlyRate * 3,
             _ => 0
         };
+        if (aircraft.LoanBalance > 0 && career.Cash + amount < aircraft.LoanBalance)
+            throw new CareerException(L.F("The sale ({0}) and the cash don't cover the loan of {1}.", L.Eur(amount), L.Eur(aircraft.LoanBalance)));
         if (amount != 0)
             Book(db, career, aircraft.Ownership == Ownership.Owned ? LedgerCategory.AircraftSale : LedgerCategory.Lease, amount,
                 aircraft.Ownership == Ownership.Owned ? L.F("Sale {0}", aircraft.Registration) : L.F("Early lease return {0}", aircraft.Registration), aircraft.Id);
+        if (aircraft.LoanBalance > 0)
+        {
+            Book(db, career, LedgerCategory.LoanRepayment, -aircraft.LoanBalance, L.F("Loan payoff on sale {0}", aircraft.Registration), aircraft.Id);
+            amount -= aircraft.LoanBalance;
+        }
         if (aircraft.LeaseDeposit > 0)
         {
             Book(db, career, LedgerCategory.LeaseDeposit, aircraft.LeaseDeposit, L.F("Lease deposit refund {0}", aircraft.Registration), aircraft.Id);
@@ -507,6 +516,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             ferry = CostModel.Ferry(new EconomyTables(), profile, aircraft, from, to, career.GameTime);
             if (career.Cash < ferry.Total) throw new CareerException(L.F("Not enough money for the ferry flight ({0}).", L.Eur(ferry.Total)));
             foreach (var line in ferry.Costs) Book(db, career, line.Category, -line.Amount, line.Description, aircraft.Id);
+            RepayLoanForHours(db, career, aircraft, profile, ferry.BlockHours);
             aircraft.AirframeHours += ferry.AirHours;
             aircraft.HoursSinceCheck += ferry.AirHours;
             aircraft.Cycles++;
@@ -838,6 +848,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
 
         career.GameTime = s.ArrivalGameTime;
         foreach (var line in s.Lines) Book(db, career, line.Category, line.Amount, line.Description, aircraft.Id, flight.Id);
+        RepayLoanForHours(db, career, aircraft, profile, s.BlockHours, flight.Id);
         await AttachGsxReceiptsAsync(db, c.Id, flight);
         career.Reputation = Math.Clamp(career.Reputation + s.ReputationChange, 0, 100);
 

@@ -346,5 +346,15 @@
   "Ferry flight {0}: {1}": "Überführungsflug {0}: {1}",
   "Not enough money for the lease deposit ({0}).": "Nicht genug Geld für die Leasing-Kaution ({0}).",
   "Lease deposit {0}": "Leasing-Kaution {0}",
-  "Lease deposit refund {0}": "Rückzahlung Leasing-Kaution {0}"
+  "Lease deposit refund {0}": "Rückzahlung Leasing-Kaution {0}",
+  "Loan interest {0:0.0} BH": "Kreditzinsen {0:0.0} BH",
+  "Not enough money for the down payment ({0}).": "Nicht genug Geld für die Anzahlung ({0}).",
+  "The bank lends at most {0} more (credit limit {1}, debt {2}).": "Die Bank leiht höchstens noch {0} (Kreditrahmen {1}, Schulden {2}).",
+  "Loan {0}: {1:P0} down, {2} years": "Kredit {0}: {1:P0} Anzahlung, {2} Jahre",
+  "Loan repayment {0} {1:0.0} BH": "Kredittilgung {0} {1:0.0} BH",
+  "{0} has no loan.": "{0} hat keinen Kredit.",
+  "Please enter an amount.": "Bitte einen Betrag angeben.",
+  "Early loan repayment {0}": "Sondertilgung {0}",
+  "The sale ({0}) and the cash don't cover the loan of {1}.": "Verkaufserlös ({0}) und Kontostand decken den Kredit von {1} nicht.",
+  "Loan payoff on sale {0}": "Kreditablösung beim Verkauf {0}"
 }

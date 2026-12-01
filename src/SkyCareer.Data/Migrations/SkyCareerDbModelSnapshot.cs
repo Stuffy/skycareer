@@ -280,6 +280,18 @@ namespace SkyCareer.Data.Migrations
                     b.Property<DateTime?>("LeaseEndsAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("LoanBalance")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LoanInterestRate")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LoanPrincipalPerBlockHour")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Location")
                         .IsRequired()
                         .HasColumnType("TEXT");

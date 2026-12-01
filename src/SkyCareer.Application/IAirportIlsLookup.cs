@@ -24,4 +24,5 @@ public sealed record MarketSearchResult(int Created);
 
 /// <summary>Key figures of the airline (fleet by ownership, flights, punctuality, money, reputation).</summary>
 public sealed record AirlineOverview(int Owned, int Leased, int Rented, int Flights, double BlockHours, double DistanceNm,
-    double? OnTimeShare, double? AverageScore, decimal Revenue, decimal Costs, int Reputation, decimal PayBonus, decimal Cash);
+    double? OnTimeShare, double? AverageScore, decimal Revenue, decimal Costs, int Reputation, decimal PayBonus, decimal Cash,
+    decimal Debt = 0, decimal CreditLimit = 0);

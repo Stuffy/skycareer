@@ -127,6 +127,7 @@
                     <td>@Eur(p.Economics.RentPerBlockHour)</td>
                     <td style="white-space:nowrap">
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || _cash < p.Economics.PurchasePriceNew)" OnClick="() => Acquire(p, Ownership.Owned)">@T("Buy")</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || _cash < p.Economics.PurchasePriceNew * Financing.MinDownPaymentShare)" OnClick="() => Acquire(p, Ownership.Owned, financed: true)">@T("Finance")</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || _cash < FleetEconomics.LeaseDeposit(p))" OnClick="() => Acquire(p, Ownership.Leased)">@T("Lease")</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Busy" OnClick="() => Acquire(p, Ownership.Rented)">@T("Rent")</MudButton>
                     </td>
@@ -166,8 +167,11 @@
         }
     }
 
-    private async Task Acquire(AircraftProfile p, Ownership ownership)
+    private async Task Acquire(AircraftProfile p, Ownership ownership, bool financed = false)
     {
+        FinanceTerms? finance = null;
+        if (financed && (finance = await FinanceDialog.AskAsync(Dialogs, p, p.Economics.PurchasePriceNew, _cash, await Career.GetCreditAsync())) is null)
+            return;
         // New aircraft come from the factory: have them delivered or pick them up and fly them home yourself.
         var mode = DeliveryMode.Delivered;
         if (ownership != Ownership.Rented && await Career.QuoteDeliveryAsync(p.Id) is { Needed: true } quote)
@@ -183,7 +187,7 @@
         }
         await Run(async () =>
         {
-            var a = await Career.AcquireAircraftAsync(p.Id, ownership, delivery: mode);
+            var a = await Career.AcquireAircraftAsync(p.Id, ownership, delivery: mode, finance: finance);
             Snackbar.Add(mode == DeliveryMode.PickUp && a.Location != (await Career.GetCareerAsync()).HomeBase
                     ? F("{0} ({1}) waits at {2} – the delivery job is on the job market page.", a.Registration, p.Name, a.Location)
                     : a.IsAvailable(_gameTime) ? F("{0} ({1}) is ready at {2}.", a.Registration, p.Name, a.Location)

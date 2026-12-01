@@ -479,5 +479,8 @@
   "Trip fuel (OFP)": "Streckentreibstoff (OFP)",
   "Turns": "Kurven",
   "Update EFB app": "EFB-App aktualisieren",
-  "visibility {0:0.0} km": "Sicht {0:0.0} km"
+  "visibility {0:0.0} km": "Sicht {0:0.0} km",
+  "Aircraft loans": "Flugzeugkredite",
+  "Credit limit": "Kreditrahmen",
+  "{0} ({1} available)": "{0} ({1} verfügbar)"
 }

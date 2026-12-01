@@ -19,6 +19,8 @@ public static class FleetTexts
 
     public static string DisposeQuestion(FleetAircraft f, AircraftProfile p, DateTime gameTime) => f.Ownership switch
     {
+        Domain.Career.Ownership.Owned when f.LoanBalance > 0 => L.F("Sell {0} for {1}? The loan of {2} is paid off from it.", f.Registration,
+            L.Eur(FleetEconomics.SaleValue(p, f, gameTime)), L.Eur(f.LoanBalance)),
         Domain.Career.Ownership.Owned => L.F("Sell {0} for {1}?", f.Registration, L.Eur(FleetEconomics.SaleValue(p, f, gameTime))),
         Domain.Career.Ownership.Leased => L.F("Terminate the lease for {0} early? Fee: {1}, deposit refund: {2}.", f.Registration, L.Eur(f.MonthlyRate * 3), L.Eur(f.LeaseDeposit)),
         _ => L.F("Return rental aircraft {0}?", f.Registration)
@@ -56,11 +58,15 @@ public static class FleetTexts
         LedgerCategory.StartingCapital => L.T("Starting capital"),
         LedgerCategory.Adjustment => L.T("Adjustments"),
         LedgerCategory.LeaseDeposit => L.T("Lease deposits"),
+        LedgerCategory.LoanDrawdown => L.T("Loans taken"),
+        LedgerCategory.LoanRepayment => L.T("Loan repayments"),
+        LedgerCategory.Interest => L.T("Interest"),
         _ => c.ToString()
     };
 
-    /// <summary>Starting capital, debug corrections and lease deposits aren't earned or spent, so they stay out of results.</summary>
-    public static bool IsOperating(LedgerCategory c) => c is not (LedgerCategory.StartingCapital or LedgerCategory.Adjustment or LedgerCategory.LeaseDeposit);
+    /// <summary>Starting capital, debug corrections, lease deposits and loan principal aren't earned or spent, so they stay out of results.</summary>
+    public static bool IsOperating(LedgerCategory c) => c is not (LedgerCategory.StartingCapital or LedgerCategory.Adjustment or LedgerCategory.LeaseDeposit
+        or LedgerCategory.LoanDrawdown or LedgerCategory.LoanRepayment);
 
     public static string Downtime(TimeSpan t) => t.TotalHours < 24 ? $"{t.TotalHours:0} h" : t.TotalDays == 1 ? L.T("1 day") : L.F("{0:0.#} days", t.TotalDays);
 }

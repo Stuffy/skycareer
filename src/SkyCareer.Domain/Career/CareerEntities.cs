@@ -27,7 +27,13 @@ public enum LedgerCategory
     /// <summary>Manual balance correction from the debug tools; not part of the operating result.</summary>
     Adjustment,
     /// <summary>Lease security deposit paid (negative) or refunded (positive); not part of the operating result.</summary>
-    LeaseDeposit
+    LeaseDeposit,
+    /// <summary>Loan paid out for a financed purchase; not part of the operating result.</summary>
+    LoanDrawdown,
+    /// <summary>Loan principal paid back; not part of the operating result.</summary>
+    LoanRepayment,
+    /// <summary>Interest on aircraft loans.</summary>
+    Interest
 }
 
 /// <summary>
@@ -102,6 +108,12 @@ public sealed class FleetAircraft
     public decimal MonthlyRate { get; set; }
     /// <summary>Security deposit paid for the lease, refunded when the aircraft is handed back (0 for leases from before 0.8).</summary>
     public decimal LeaseDeposit { get; set; }
+    /// <summary>Outstanding loan of a financed aircraft (owned); 0 = paid off or bought for cash.</summary>
+    public decimal LoanBalance { get; set; }
+    /// <summary>Principal repaid per block hour flown (<see cref="Finance.Financing"/>).</summary>
+    public decimal LoanPrincipalPerBlockHour { get; set; }
+    /// <summary>Annual interest rate of the loan, e.g. 0.06.</summary>
+    public decimal LoanInterestRate { get; set; }
     /// <summary>Rent per block hour (rented only).</summary>
     public decimal RentPerBlockHour { get; set; }
     public DateTime AcquiredAt { get; set; }

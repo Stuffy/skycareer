@@ -109,11 +109,11 @@
 <MudPaper Class="pa-4">
     <MudText Typo="Typo.h6">@T("Aircraft market")</MudText>
     <MudText Typo="Typo.body2" Class="mb-2">
-        @F("Purchase: one-off price, then insurance and maintenance. Lease: {0} months, rate + insurance monthly, early return costs 3 rates.", CareerService.LeaseTermMonths)
+        @F("Purchase: one-off price, then insurance and maintenance per block hour. Lease: {0} months, deposit of 2 monthly rates (refunded on return), the rate and insurance are charged per block hour, early return costs 3 rates.", CareerService.LeaseTermMonths)
         @T("Rent: only costs per block hour (incl. maintenance and insurance), can be returned at any time.")
     </MudText>
     <MudSimpleTable Dense="true" Hover="true">
-        <thead><tr><th>@T("Type")</th><th>@T("Seats / cargo")</th><th>@T("Range")</th><th>@T("Missions")</th><th>@T("Purchase price")</th><th>@T("Lease / month")</th><th>@T("Rent / h")</th><th></th></tr></thead>
+        <thead><tr><th>@T("Type")</th><th>@T("Seats / cargo")</th><th>@T("Range")</th><th>@T("Missions")</th><th>@T("Purchase price")</th><th>@T("Lease / h")</th><th>@T("Rent / h")</th><th></th></tr></thead>
         <tbody>
             @foreach (var p in Career.Content.Aircraft)
             {
@@ -123,11 +123,11 @@
                     <td>@RequirementEvaluator.EstimatedRangeNm(p).ToString("N0") nm</td>
                     <td>@string.Join(", ", RequirementEvaluator.AvailableFor(Career.Content.MissionTypes, p).Select(m => m.DisplayName))</td>
                     <td>@Eur(p.Economics.PurchasePriceNew)</td>
-                    <td>@Eur(p.Economics.LeasePerMonth)</td>
+                    <td>@Eur(FleetEconomics.LeasePerBlockHour(p))<br /><MudText Typo="Typo.caption">@F("Deposit {0}", Eur(FleetEconomics.LeaseDeposit(p)))</MudText></td>
                     <td>@Eur(p.Economics.RentPerBlockHour)</td>
                     <td style="white-space:nowrap">
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || _cash < p.Economics.PurchasePriceNew)" OnClick="() => Acquire(p, Ownership.Owned)">@T("Buy")</MudButton>
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Busy" OnClick="() => Acquire(p, Ownership.Leased)">@T("Lease")</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || _cash < FleetEconomics.LeaseDeposit(p))" OnClick="() => Acquire(p, Ownership.Leased)">@T("Lease")</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Busy" OnClick="() => Acquire(p, Ownership.Rented)">@T("Rent")</MudButton>
                     </td>
                 </tr>

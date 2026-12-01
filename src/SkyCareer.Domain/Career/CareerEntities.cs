@@ -25,7 +25,9 @@ public enum LedgerCategory
     Maintenance, Repair, Lease, Rent, Insurance,
     AircraftPurchase, AircraftSale, StartingCapital,
     /// <summary>Manual balance correction from the debug tools; not part of the operating result.</summary>
-    Adjustment
+    Adjustment,
+    /// <summary>Lease security deposit paid (negative) or refunded (positive); not part of the operating result.</summary>
+    LeaseDeposit
 }
 
 /// <summary>
@@ -47,7 +49,7 @@ public sealed class Career
     public int Reputation { get; set; } = 10;
     /// <summary>Game clock (UTC).</summary>
     public DateTime GameTime { get; set; }
-    /// <summary>First day of the last month for which fixed costs were booked.</summary>
+    /// <summary>First day of the last month for which monthly fixed costs were booked (before 0.8; lease and insurance are now charged per block hour).</summary>
     public DateTime FixedCostsBookedThrough { get; set; }
     public string? SimBriefUser { get; set; }
     /// <summary>Load the aircraft in step with GSX boarding/deboarding instead of all at once.</summary>
@@ -96,8 +98,10 @@ public sealed class FleetAircraft
     public string? ComponentWear { get; set; }
     /// <summary>Price paid (owned) – basis for resale value.</summary>
     public decimal PurchasePrice { get; set; }
-    /// <summary>Monthly lease rate (leased only).</summary>
+    /// <summary>Monthly lease rate (leased only), charged per block hour via <see cref="Finance.FleetEconomics.LeasePerBlockHour"/>.</summary>
     public decimal MonthlyRate { get; set; }
+    /// <summary>Security deposit paid for the lease, refunded when the aircraft is handed back (0 for leases from before 0.8).</summary>
+    public decimal LeaseDeposit { get; set; }
     /// <summary>Rent per block hour (rented only).</summary>
     public decimal RentPerBlockHour { get; set; }
     public DateTime AcquiredAt { get; set; }

@@ -303,6 +303,8 @@ public static class FlightSettlement
             AddCost(lines, LedgerCategory.Rent, i.Aircraft.RentPerBlockHour * (decimal)Math.Max(1, blockHours), L.F("Rent {0:0.0} h", Math.Max(1, blockHours)));
         else
             AddCost(lines, LedgerCategory.Maintenance, CostModel.Maintenance(t, i.Profile, airHours, i.Aircraft.EffectiveCondition), L.F("Maintenance reserve {0:0.0} FH", airHours));
+        foreach (var fixedCost in FleetEconomics.FixedCostLines(i.Profile, i.Aircraft, blockHours))
+            AddCost(lines, fixedCost.Category, fixedCost.Amount, fixedCost.Description);
 
         double conditionLoss = outcome == FlightOutcome.Crashed ? 60 : FleetEconomics.ConditionLoss(airHours, r.TouchdownFpm, r.MaxGForce);
         if (outcome != FlightOutcome.Crashed && r.SimWearDelta is { IsEmpty: false } wear)

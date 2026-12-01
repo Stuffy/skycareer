@@ -101,7 +101,6 @@
   "Hydraulics": "Hydraulik",
   "IDG": "IDG",
   "In-flight refuelling": "Tanken im Flug",
-  "Insurance {0} {1:MM/yyyy}": "Versicherung {0} {1:MM/yyyy}",
   "Job not found.": "Auftrag nicht gefunden.",
   "Job started with {0} deviation(s): {1}": "Auftrag gestartet mit {0} Abweichung(en): {1}",
   "Job {0} → {1} not started: {2}": "Auftrag {0} → {1} nicht gestartet: {2}",
@@ -110,8 +109,6 @@
   "Landing fee {0}": "Landegebühr {0}",
   "Landing gear": "Fahrwerk",
   "Late arrival {0:N0} min": "Verspätung {0:N0} min",
-  "Lease payment {0} {1:MM/yyyy}": "Leasingrate {0} {1:MM/yyyy}",
-  "Lease {0} (pro rata)": "Leasing {0} (anteilig)",
   "Left aileron": "Querruder links",
   "Left aileron cable": "Querruderseil links",
   "Left elevator": "Höhenruder links",
@@ -146,7 +143,6 @@
   "No flight is in progress for this job.": "Für diesen Auftrag läuft kein Flug.",
   "not connected": "nicht verbunden",
   "Not enough money for the ferry flight ({0}).": "Nicht genug Geld für die Überführung ({0}).",
-  "Not enough money for the first lease payment ({0}).": "Nicht genug Geld für die erste Leasingrate ({0}).",
   "Not enough money for the repair ({0}).": "Nicht genug Geld für die Reparatur ({0}).",
   "Not enough money: {0} required.": "Nicht genug Geld: {0} benötigt.",
   "not for “{0}” aircraft": "nicht für „{0}“-Flugzeuge",
@@ -344,5 +340,11 @@
   "The customer's change of destination was declined.": "Die Zieländerung des Kunden wurde abgelehnt.",
   "Warning light: {0} at {1:P0}. Precautionary landing at {2}? The customer pays the share flown ({3}); flying on wears the aircraft more.": "Warnleuchte: {0} bei {1:P0}. Sicherheitslandung in {2}? Der Kunde zahlt den geflogenen Anteil ({3}); Weiterfliegen verschleißt das Flugzeug stärker.",
   "Your passengers now want to go to {0} ({1}) instead of {2}. The new destination pays {3} instead of {4}.": "Deine Passagiere wollen jetzt nach {0} ({1}) statt nach {2}. Das neue Ziel zahlt {3} statt {4}.",
-  "Safety: overspeed warning {0} s, stall warning {1} s (score −{2}).": "Sicherheit: Overspeed-Warnung {0} s, Stall-Warnung {1} s (Wertung −{2})."
+  "Safety: overspeed warning {0} s, stall warning {1} s (score −{2}).": "Sicherheit: Overspeed-Warnung {0} s, Stall-Warnung {1} s (Wertung −{2}).",
+  "Lease rate {0:0.0} BH": "Leasingrate {0:0.0} BH",
+  "Insurance {0:0.0} BH": "Versicherung {0:0.0} BH",
+  "Ferry flight {0}: {1}": "Überführungsflug {0}: {1}",
+  "Not enough money for the lease deposit ({0}).": "Nicht genug Geld für die Leasing-Kaution ({0}).",
+  "Lease deposit {0}": "Leasing-Kaution {0}",
+  "Lease deposit refund {0}": "Rückzahlung Leasing-Kaution {0}"
 }

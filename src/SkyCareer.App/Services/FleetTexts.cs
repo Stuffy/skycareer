@@ -20,7 +20,7 @@ public static class FleetTexts
     public static string DisposeQuestion(FleetAircraft f, AircraftProfile p, DateTime gameTime) => f.Ownership switch
     {
         Domain.Career.Ownership.Owned => L.F("Sell {0} for {1}?", f.Registration, L.Eur(FleetEconomics.SaleValue(p, f, gameTime))),
-        Domain.Career.Ownership.Leased => L.F("Terminate the lease for {0} early? Fee: {1}.", f.Registration, L.Eur(f.MonthlyRate * 3)),
+        Domain.Career.Ownership.Leased => L.F("Terminate the lease for {0} early? Fee: {1}, deposit refund: {2}.", f.Registration, L.Eur(f.MonthlyRate * 3), L.Eur(f.LeaseDeposit)),
         _ => L.F("Return rental aircraft {0}?", f.Registration)
     };
 
@@ -28,7 +28,7 @@ public static class FleetTexts
     public static string Value(FleetAircraft f, AircraftProfile p, DateTime gameTime) => f.Ownership switch
     {
         Domain.Career.Ownership.Owned => L.Eur(FleetEconomics.MarketValue(p, f, gameTime)),
-        Domain.Career.Ownership.Leased => L.F("{0}/month until {1:MM/yyyy}", L.Eur(f.MonthlyRate), f.LeaseEndsAt),
+        Domain.Career.Ownership.Leased => L.F("{0}/block hour until {1:MM/yyyy}", L.Eur(FleetEconomics.LeasePerBlockHour(p, f)), f.LeaseEndsAt),
         _ => L.F("{0}/block hour", L.Eur(f.RentPerBlockHour))
     };
 
@@ -55,11 +55,12 @@ public static class FleetTexts
         LedgerCategory.AircraftSale => L.T("Aircraft sale"),
         LedgerCategory.StartingCapital => L.T("Starting capital"),
         LedgerCategory.Adjustment => L.T("Adjustments"),
+        LedgerCategory.LeaseDeposit => L.T("Lease deposits"),
         _ => c.ToString()
     };
 
-    /// <summary>Starting capital and debug corrections aren't earned, so they stay out of results.</summary>
-    public static bool IsOperating(LedgerCategory c) => c is not (LedgerCategory.StartingCapital or LedgerCategory.Adjustment);
+    /// <summary>Starting capital, debug corrections and lease deposits aren't earned or spent, so they stay out of results.</summary>
+    public static bool IsOperating(LedgerCategory c) => c is not (LedgerCategory.StartingCapital or LedgerCategory.Adjustment or LedgerCategory.LeaseDeposit);
 
     public static string Downtime(TimeSpan t) => t.TotalHours < 24 ? $"{t.TotalHours:0} h" : t.TotalDays == 1 ? L.T("1 day") : L.F("{0:0.#} days", t.TotalDays);
 }

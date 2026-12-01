@@ -1422,17 +1422,22 @@ public sealed class CareerServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Buying_requires_enough_cash_and_leasing_charges_pro_rata()
+    public async Task Buying_requires_enough_cash_and_leasing_takes_a_deposit()
     {
         await NewCareer();
         await Assert.ThrowsAsync<CareerException>(() => _svc.AcquireAircraftAsync("a20n", Ownership.Owned));
 
         var leased = await _svc.AcquireAircraftAsync("c208b", Ownership.Leased);
         var career = await _svc.GetCareerAsync();
-        // 15 Oct 08:00 → 400 of 744 hours remain: 28,000 € × 0.5376 ≈ 15,054 €.
-        Assert.Equal(350_000m - 15_054m, career.Cash);
+        // Two monthly rates of 28,000 € as deposit; the rate itself is charged per block hour.
+        Assert.Equal(350_000m - 56_000m, career.Cash);
+        Assert.Equal(56_000m, leased.LeaseDeposit);
         Assert.Equal("D-SCAA", leased.Registration);
         Assert.Equal("EDDF", leased.Location);
+
+        // Early return: 3 rates fee, deposit back.
+        Assert.Equal(56_000m - 84_000m, await _svc.DisposeAircraftAsync(leased.Id));
+        Assert.Equal(350_000m - 84_000m, (await _svc.GetCareerAsync()).Cash);
     }
 
     [Fact]
@@ -1609,20 +1614,33 @@ public sealed class CareerServiceTests : IAsyncLifetime
 
 
     [Fact]
-    public async Task Waiting_books_monthly_lease_and_insurance()
+    public async Task Lease_and_insurance_are_charged_per_block_hour_not_monthly()
     {
         await NewCareer();
         var leased = await _svc.AcquireAircraftAsync("c208b", Ownership.Leased);
-        await _svc.WaitAsync(TimeSpan.FromDays(50)); // 15 Oct → 4 Dec: Nov 1 and Dec 1 boundaries
+        var cash = (await _svc.GetCareerAsync()).Cash;
+        await _svc.WaitAsync(TimeSpan.FromDays(50));
+        Assert.Equal(cash, (await _svc.GetCareerAsync()).Cash);
 
+        await _svc.RefreshMarketAsync(new Random(3));
+        var job = (await OffersAsync()).First();
+        var dest = (await _svc.FindAirportAsync(job.Destination))!;
+        await _svc.AcceptAsync(job.Id);
+        await _svc.StartFlightAsync(job.Id);
+        var s = await _svc.CompleteFlightAsync(job.Id, new FlightResult
+        {
+            BlockTime = TimeSpan.FromHours(2), AirTime = TimeSpan.FromHours(1.7), DistanceFlownNm = job.DistanceNm,
+            FuelUsedKg = 300, TouchdownFpm = -150, MaxGForce = 1.2, FinalPosition = dest.Position, Parked = true
+        });
+
+        // C208: 80 block hours a month → 28,000 € / 80 = 350 €/BH lease, 2,200 € / 80 = 27.50 €/BH insurance.
+        Assert.Equal(-700m, s.Lines.Single(l => l.Category == LedgerCategory.Lease).Amount);
+        Assert.Equal(-55m, s.Lines.Single(l => l.Category == LedgerCategory.Insurance).Amount);
+        Assert.Contains(s.Lines, l => l.Category == LedgerCategory.Maintenance);
+        Assert.DoesNotContain(s.Lines, l => l.Category == LedgerCategory.Rent);
         var ledger = await _svc.GetLedgerAsync();
-        Assert.Equal(2, ledger.Count(l => l.Category == LedgerCategory.Lease && l.Description.StartsWith("Lease payment")));
-        Assert.Equal(2, ledger.Count(l => l.Category == LedgerCategory.Insurance));
-        Assert.All(ledger.Where(l => l.Category == LedgerCategory.Lease && l.Description.StartsWith("Lease payment")),
-            l => Assert.Equal(-leased.MonthlyRate, l.Amount));
-
-        var career = await _svc.GetCareerAsync();
-        Assert.Equal(ledger.Sum(l => l.Amount), career.Cash);
+        Assert.Equal(ledger.Sum(l => l.Amount), (await _svc.GetCareerAsync()).Cash);
+        Assert.Equal(leased.Id, (await _svc.GetFleetAsync()).Single().Id);
     }
 
     [Fact]

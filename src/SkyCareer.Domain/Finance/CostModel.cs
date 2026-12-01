@@ -142,6 +142,7 @@ public static class CostModel
                 : new(LedgerCategory.Maintenance, Maintenance(t, a, airHours, aircraft.EffectiveCondition),
                     L.F("Ferry flight {0}: maintenance reserve {1:0.0} FH", route, airHours))
         };
+        lines.AddRange(FleetEconomics.FixedCostLines(a, aircraft, blockHours).Select(l => l with { Description = L.F("Ferry flight {0}: {1}", route, l.Description) }));
         return new FerryEstimate(distance, blockHours, airHours, lines.Where(l => l.Amount > 0).ToList());
     }
 }

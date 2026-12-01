@@ -1,5 +1,6 @@
 using SkyCareer.Domain.Aircraft;
 using SkyCareer.Domain.Career;
+using SkyCareer.Localization;
 
 namespace SkyCareer.Domain.Finance;
 
@@ -72,11 +73,37 @@ public static class FleetEconomics
     public static decimal RepairCost(AircraftProfile a, double condition) =>
         Math.Round(a.Economics.PurchasePriceNew * 0.004m * (decimal)Math.Max(0, 100 - condition), 0);
 
-    /// <summary>Monthly insurance only applies to aircraft the player owns or leases; rentals include it.</summary>
-    public static decimal MonthlyFixedCost(AircraftProfile a, FleetAircraft f) => f.Ownership switch
+    /// <summary>
+    /// Typical block hours per month, used to turn the monthly lease rate and insurance into costs per block hour: game
+    /// time only advances through flights, so monthly costs would hardly cost anything per flight.
+    /// </summary>
+    public static double UtilizationHoursPerMonth(AircraftProfile a) =>
+        a.FuelType == FuelType.AvGas ? 50 : a.MaxTakeoffKg < 5_700 ? 80 : 200;
+
+    /// <summary>Lease rate per block hour of a new lease of this type.</summary>
+    public static decimal LeasePerBlockHour(AircraftProfile a) => Math.Round(a.Economics.LeasePerMonth / (decimal)UtilizationHoursPerMonth(a), 2);
+
+    /// <summary>Lease rate per block hour (leased aircraft only).</summary>
+    public static decimal LeasePerBlockHour(AircraftProfile a, FleetAircraft f) =>
+        f.Ownership == Ownership.Leased ? Math.Round(f.MonthlyRate / (decimal)UtilizationHoursPerMonth(a), 2) : 0;
+
+    /// <summary>Insurance per block hour for owned and leased aircraft; rentals include it.</summary>
+    public static decimal InsurancePerBlockHour(AircraftProfile a, FleetAircraft f) =>
+        f.Ownership == Ownership.Rented ? 0 : Math.Round(a.Economics.InsurancePerMonth / (decimal)UtilizationHoursPerMonth(a), 2);
+
+    /// <summary>Lease and insurance per block hour.</summary>
+    public static decimal FixedCostPerBlockHour(AircraftProfile a, FleetAircraft f) => LeasePerBlockHour(a, f) + InsurancePerBlockHour(a, f);
+
+    /// <summary>Security deposit when leasing: two monthly rates, refunded when the aircraft is handed back.</summary>
+    public static decimal LeaseDeposit(AircraftProfile a) => a.Economics.LeasePerMonth * 2;
+
+    /// <summary>The lease and insurance lines of a flight (positive costs, zero lines left out).</summary>
+    public static IEnumerable<CostLine> FixedCostLines(AircraftProfile a, FleetAircraft f, double blockHours)
     {
-        Ownership.Owned => a.Economics.InsurancePerMonth,
-        Ownership.Leased => a.Economics.InsurancePerMonth + f.MonthlyRate,
-        _ => 0
-    };
+        var h = (decimal)Math.Max(0, blockHours);
+        decimal lease = Math.Round(LeasePerBlockHour(a, f) * h, 2);
+        if (lease > 0) yield return new(LedgerCategory.Lease, lease, L.F("Lease rate {0:0.0} BH", blockHours));
+        decimal insurance = Math.Round(InsurancePerBlockHour(a, f) * h, 2);
+        if (insurance > 0) yield return new(LedgerCategory.Insurance, insurance, L.F("Insurance {0:0.0} BH", blockHours));
+    }
 }

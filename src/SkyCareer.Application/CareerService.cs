@@ -363,12 +363,13 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
                 Book(db, career, LedgerCategory.AircraftPurchase, -e.PurchasePriceNew, L.F("Purchase {0} {1}", profile.Name, aircraft.Registration), aircraft.Id);
                 break;
             case Ownership.Leased:
-                // Pro-rata rate for the rest of the current month; full months are booked at month boundaries.
-                decimal firstMonth = Math.Round(e.LeasePerMonth * (decimal)RemainingMonthFraction(career.GameTime), 0);
-                if (career.Cash < firstMonth) throw new CareerException(L.F("Not enough money for the first lease payment ({0}).", L.Eur(firstMonth)));
+                // The rate is charged per block hour with each flight; the deposit is refunded when the aircraft goes back.
+                decimal deposit = FleetEconomics.LeaseDeposit(profile);
+                if (career.Cash < deposit) throw new CareerException(L.F("Not enough money for the lease deposit ({0}).", L.Eur(deposit)));
                 aircraft.MonthlyRate = e.LeasePerMonth;
+                aircraft.LeaseDeposit = deposit;
                 aircraft.LeaseEndsAt = career.GameTime.AddMonths(LeaseTermMonths);
-                Book(db, career, LedgerCategory.Lease, -firstMonth, L.F("Lease {0} (pro rata)", aircraft.Registration), aircraft.Id);
+                Book(db, career, LedgerCategory.LeaseDeposit, -deposit, L.F("Lease deposit {0}", aircraft.Registration), aircraft.Id);
                 break;
             case Ownership.Rented:
                 aircraft.RentPerBlockHour = e.RentPerBlockHour;
@@ -401,6 +402,11 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         if (amount != 0)
             Book(db, career, aircraft.Ownership == Ownership.Owned ? LedgerCategory.AircraftSale : LedgerCategory.Lease, amount,
                 aircraft.Ownership == Ownership.Owned ? L.F("Sale {0}", aircraft.Registration) : L.F("Early lease return {0}", aircraft.Registration), aircraft.Id);
+        if (aircraft.LeaseDeposit > 0)
+        {
+            Book(db, career, LedgerCategory.LeaseDeposit, aircraft.LeaseDeposit, L.F("Lease deposit refund {0}", aircraft.Registration), aircraft.Id);
+            amount += aircraft.LeaseDeposit;
+        }
 
         await db.Contracts.Where(c => c.AircraftId == aircraftId && c.Status == ContractStatus.Offered).ExecuteDeleteAsync();
         db.Fleet.Remove(aircraft);
@@ -850,7 +856,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         c.Status = s.Outcome is FlightOutcome.Completed or FlightOutcome.Late ? ContractStatus.Completed : ContractStatus.Failed;
 
         career.GameTime += Turnaround;
-        BookFixedCosts(db, career, await db.Fleet.Where(f => f.CareerId == career.Id).ToListAsync());
+        EndExpiredLeases(db, career, await db.Fleet.Where(f => f.CareerId == career.Id).ToListAsync());
         ExpireOffers(db, career);
         await db.SaveChangesAsync();
         Changed?.Invoke();
@@ -864,7 +870,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         var career = await RequireCareer(db);
         career.GameTime += duration;
         var fleet = await db.Fleet.Where(f => f.CareerId == career.Id).ToListAsync();
-        BookFixedCosts(db, career, fleet);
+        EndExpiredLeases(db, career, fleet);
         ExpireOffers(db, career);
         await db.SaveChangesAsync();
         Changed?.Invoke();
@@ -1252,32 +1258,19 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
     // ---------- Internals ----------
 
     /// <summary>
-    /// Books monthly fixed costs (lease rate, insurance) for every month boundary passed, then hands back
-    /// aircraft whose lease has ended.
+    /// Hands back leased aircraft whose term has ended and refunds their deposit. Lease rate and insurance are charged
+    /// per block hour with each flight (<see cref="FleetEconomics.FixedCostLines"/>), not monthly.
     /// </summary>
-    private void BookFixedCosts(SkyCareerDb db, Career career, List<FleetAircraft> fleet)
+    private void EndExpiredLeases(SkyCareerDb db, Career career, List<FleetAircraft> fleet)
     {
-        var next = career.FixedCostsBookedThrough.AddMonths(1);
-        while (next <= career.GameTime)
-        {
-            foreach (var a in fleet.Where(a => a.AcquiredAt < next && (a.LeaseEndsAt is null || a.LeaseEndsAt > next.AddMonths(-1))))
-            {
-                // Aircraft whose profile was removed from content still exist in the save; they just cost nothing.
-                var profile = content.Aircraft.FirstOrDefault(p => p.Id == a.ProfileId);
-                if (profile is null) continue;
-                if (a.Ownership == Ownership.Leased)
-                    BookAt(db, career, next, LedgerCategory.Lease, -a.MonthlyRate, L.F("Lease payment {0} {1:MM/yyyy}", a.Registration, next), a.Id);
-                if (a.Ownership != Ownership.Rented && profile.Economics.InsurancePerMonth > 0)
-                    BookAt(db, career, next, LedgerCategory.Insurance, -profile.Economics.InsurancePerMonth, L.F("Insurance {0} {1:MM/yyyy}", a.Registration, next), a.Id);
-            }
-            career.FixedCostsBookedThrough = next;
-            next = next.AddMonths(1);
-        }
-
         var busy = db.Contracts.Where(c => c.CareerId == career.Id && (c.Status == ContractStatus.Accepted || c.Status == ContractStatus.InProgress))
             .Select(c => c.AircraftId).ToHashSet();
         foreach (var ended in fleet.Where(a => a.Ownership == Ownership.Leased && a.LeaseEndsAt <= career.GameTime && !busy.Contains(a.Id)))
+        {
+            if (ended.LeaseDeposit > 0)
+                Book(db, career, LedgerCategory.LeaseDeposit, ended.LeaseDeposit, L.F("Lease deposit refund {0}", ended.Registration), ended.Id);
             db.Fleet.Remove(ended);
+        }
     }
 
     private static void RestoreComponents(FleetAircraft aircraft, double amount)
@@ -1488,13 +1481,6 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             if (!await db.Fleet.AnyAsync(f => f.CareerId == career.Id && f.Registration == reg)) return reg;
             n++;
         }
-    }
-
-    private static double RemainingMonthFraction(DateTime t)
-    {
-        var monthStart = new DateTime(t.Year, t.Month, 1, 0, 0, 0, t.Kind);
-        var next = monthStart.AddMonths(1);
-        return (next - t).TotalHours / (next - monthStart).TotalHours;
     }
 
     private Guid RequireCareerId() => ActiveCareerId ?? throw new CareerException(L.T("No career active."));

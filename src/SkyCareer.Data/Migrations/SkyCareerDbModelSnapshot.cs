@@ -273,6 +273,10 @@ namespace SkyCareer.Data.Migrations
                     b.Property<double>("HoursSinceCheck")
                         .HasColumnType("REAL");
 
+                    b.Property<string>("LeaseDeposit")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("LeaseEndsAt")
                         .HasColumnType("TEXT");
 

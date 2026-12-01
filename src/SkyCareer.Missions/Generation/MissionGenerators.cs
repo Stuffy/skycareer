@@ -61,6 +61,8 @@ public sealed record GenerationContext(
     public bool VaryBaggage { get; init; }
     /// <summary>The career's reputation (0–100); raises the pay by <see cref="StandardMissionGenerator.ReputationFactor"/>.</summary>
     public int Reputation { get; init; }
+    /// <summary>The career pace's multiplier on pay (<c>CareerPaces.PayFactor</c>), fixed in the offer.</summary>
+    public decimal PayFactor { get; init; } = 1m;
     /// <summary>
     /// Destinations that already have as many open offers of this type as the market allows
     /// (<c>CareerService.MaxOffersPerDestination</c>); they are not picked again. Null = no limit.
@@ -257,7 +259,7 @@ public sealed class StandardMissionGenerator : IMissionGenerator
         if (!sheet.IsWithinLimits || pax.Seated < paxMin || cargo.Kg < cargoMin) return null;
 
         var demand = ctx.DemandAt(to);
-        var payout = new Money(Math.Round(Payout(type, aircraft, dist, pax, cargo).Amount * ReputationFactor(ctx.Reputation) * (demand?.PayFactor ?? 1), 0));
+        var payout = new Money(Math.Round(Payout(type, aircraft, dist, pax, cargo).Amount * ReputationFactor(ctx.Reputation) * ctx.PayFactor * (demand?.PayFactor ?? 1), 0));
         if (search.PayoutMin is { } minPay && payout.Amount < minPay) return null;
         if (!search.AcceptsPayPerHour(payout.Amount, BlockHours(aircraft, dist))) return null;
 
@@ -289,7 +291,7 @@ public sealed class StandardMissionGenerator : IMissionGenerator
         var sheet = LoadSheetBuilder.FromMasses(aircraft, load.Passengers, load.PlannedLoad.PassengerMass, load.PlannedLoad.BaggageMass, load.Cargo, fuel);
         if (!sheet.IsWithinLimits) return null;
         var demand = ctx.DemandAt(to);
-        var payout = new Money(Math.Round(Payout(type, aircraft, dist, load.Passengers, load.Cargo).Amount * ReputationFactor(ctx.Reputation) * (demand?.PayFactor ?? 1), 0));
+        var payout = new Money(Math.Round(Payout(type, aircraft, dist, load.Passengers, load.Cargo).Amount * ReputationFactor(ctx.Reputation) * ctx.PayFactor * (demand?.PayFactor ?? 1), 0));
         return load with
         {
             Id = Guid.NewGuid(), Origin = from, Destination = to, DistanceNm = dist,

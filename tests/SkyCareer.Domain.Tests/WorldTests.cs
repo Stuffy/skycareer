@@ -51,7 +51,7 @@ public class WorldTests
         // A strip without an ICAO code has its fuel brought in.
         Assert.Equal(1.00m * CostModel.RemoteStripFuelFactor, CostModel.FuelRegionFactor(At("BR-2197", "BR", AirportSize.Small)));
 
-        var tables = EconomyTables.For(Career.Difficulty.Normal);
+        var tables = new EconomyTables();
         var day = new DateTime(2026, 10, 15);
         decimal riyadh = CostModel.FuelPricePerKg(tables, FuelType.JetA, At("SAME", "SA"), day);
         decimal zurich = CostModel.FuelPricePerKg(tables, FuelType.JetA, At("SAME", "CH"), day);

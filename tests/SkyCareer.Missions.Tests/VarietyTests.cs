@@ -43,7 +43,7 @@ public class VarietyTests
             Comfort = comfort, LandingConditions = conditions
         };
         return FlightSettlement.Settle(new SettlementInput(Type(typeId), contract, Caravan, aircraft, Origin, Destination, null, result,
-            Departure, EconomyTables.For(Difficulty.Normal)));
+            Departure, new EconomyTables()));
     }
 
     [Fact]

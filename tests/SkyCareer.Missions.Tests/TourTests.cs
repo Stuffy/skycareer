@@ -85,7 +85,7 @@ public class TourTests
             new FleetAircraft { ProfileId = caravan.Id, Registration = "D-TEST", Location = Home.Ident, Ownership = Ownership.Owned },
             Home, Home, null,
             new FlightResult { BlockTime = TimeSpan.FromMinutes(40), AirTime = TimeSpan.FromMinutes(30), TouchdownFpm = -120, FinalPosition = Home.Position, Parked = true, MissedWaypoints = missed },
-            new DateTime(2026, 10, 15, 10, 0, 0, DateTimeKind.Utc), EconomyTables.For(Difficulty.Normal)));
+            new DateTime(2026, 10, 15, 10, 0, 0, DateTimeKind.Utc), new EconomyTables()));
 
         var some = Settle(["B"]);
         Assert.Equal(FlightOutcome.Completed, some.Outcome);

@@ -55,7 +55,7 @@ public sealed partial class CareerService
             || (await db.Airports.FindAsync(ident.ToUpperInvariant()))?.ToDomain() is not { } from)
             return new DeliveryQuote(null, home, null, []);
         var probe = new FleetAircraft { ProfileId = profile.Id, Registration = "", Location = from.Ident, Ownership = Ownership.Owned };
-        var estimate = CostModel.Ferry(EconomyTables.For(career.Difficulty), profile, probe, from, home, career.GameTime);
+        var estimate = CostModel.Ferry(new EconomyTables(), profile, probe, from, home, career.GameTime);
         var stops = await DeliveryStopsAsync(db, profile, from, home);
         return new DeliveryQuote(from, home, estimate, stops);
     }

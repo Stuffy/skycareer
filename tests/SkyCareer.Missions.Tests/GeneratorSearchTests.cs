@@ -1,6 +1,7 @@
 using SkyCareer.Domain;
 using SkyCareer.Domain.Aircraft;
 using SkyCareer.Domain.Career;
+using SkyCareer.Domain.Finance;
 using SkyCareer.Domain.Loading;
 using SkyCareer.Domain.World;
 using SkyCareer.Missions.Generation;
@@ -290,6 +291,25 @@ public class GeneratorSearchTests
         var famous = Draw(100);
         Assert.Equal(plain.Destination.Ident, famous.Destination.Ident);
         Assert.InRange(famous.Payout.Amount, plain.Payout.Amount * 1.5m - 1, plain.Payout.Amount * 1.5m + 1);
+    }
+
+    [Fact]
+    public void Career_pace_multiplies_the_pay_and_the_starting_capital()
+    {
+        Assert.Equal(1m, CareerPaces.PayFactor(CareerPace.Realistic));
+        Assert.Equal(10m, CareerPaces.PayFactor(CareerPace.Arcade));
+        Assert.Equal(350_000m, CareerPaces.StartingCash(CareerPace.Realistic));
+        Assert.Equal(1_750_000m, CareerPaces.StartingCash(CareerPace.Rapid));
+
+        // The same draw pays five times as much at pace ×5; the pay filter sees the multiplied pay.
+        var gen = new StandardMissionGenerator();
+        MissionOffer? Draw(decimal factor, MissionSearch? search = null) =>
+            gen.TryGenerate(new GenerationContext(WideType, Jet(), Origin, Grid(), DateTimeOffset.UnixEpoch, new Random(7)) { PayFactor = factor, Search = search ?? MissionSearch.Any });
+        var plain = Draw(1)!;
+        var rapid = Draw(5)!;
+        Assert.Equal(plain.Destination.Ident, rapid.Destination.Ident);
+        Assert.InRange(rapid.Payout.Amount, plain.Payout.Amount * 5 - 1, plain.Payout.Amount * 5 + 1);
+        Assert.NotNull(Draw(5, new MissionSearch { PayoutMin = plain.Payout.Amount * 2 }));
     }
 
     [Fact]

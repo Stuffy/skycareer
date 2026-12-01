@@ -1,6 +1,10 @@
 namespace SkyCareer.Domain.Career;
 
-public enum Difficulty { Easy, Normal, Hard }
+/// <summary>
+/// How fast a career progresses: mission pay and starting capital are multiplied by <see cref="Finance.CareerPaces.Factor"/>,
+/// costs stay realistic. <see cref="Realistic"/> is real-world economics.
+/// </summary>
+public enum CareerPace { Realistic, Relaxed, Fast, Rapid, Arcade }
 
 public enum Ownership { Owned, Leased, Rented }
 
@@ -38,7 +42,7 @@ public sealed class Career
     /// <summary>Radiotelephony callsign ("SKY CAREER"); null = derived from the name.</summary>
     public string? AirlineTelephony { get; set; }
     public required string HomeBase { get; set; }
-    public Difficulty Difficulty { get; set; } = Difficulty.Normal;
+    public CareerPace Pace { get; set; } = CareerPace.Realistic;
     public decimal Cash { get; set; }
     public int Reputation { get; set; } = 10;
     /// <summary>Game clock (UTC).</summary>

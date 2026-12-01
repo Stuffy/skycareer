@@ -227,7 +227,7 @@ else if (_missing)
     private AircraftDetails? _details;
     private AircraftProfile? _profile;
     private DateTime _gameTime;
-    private EconomyTables? _economy;
+    private readonly EconomyTables _economy = new();
     private bool _missing;
 
     private sealed record PartGroup(string Name, double Worst, IReadOnlyList<(WearComponent Component, double Level)> Components);
@@ -236,7 +236,6 @@ else if (_missing)
     {
         var career = await Career.GetCareerAsync();
         _gameTime = career.GameTime;
-        _economy = EconomyTables.For(career.Difficulty);
         try
         {
             _details = await Career.GetAircraftDetailsAsync(Id);
@@ -261,14 +260,14 @@ else if (_missing)
         yield return (T("Hours / cycles"), $"{f.AirframeHours:N1} h / {f.Cycles}", false);
         yield return (T("Fuel on board"), FleetTexts.Fuel(f, p), false);
         if (_location is not null)
-            yield return (T("Fuel price here"), F("€{0:0.00}/kg", CostModel.FuelPricePerKg(_economy!, p.FuelType, _location, _gameTime)), false);
+            yield return (T("Fuel price here"), F("€{0:0.00}/kg", CostModel.FuelPricePerKg(_economy, p.FuelType, _location, _gameTime)), false);
         yield return (T("Condition"), $"{f.Condition:N0} %", f.Condition < 70);
         yield return (T("Worst component"), f.Components.Worst is { } w ? $"{w.Component.Name} {w.Level:P0}" : "–", f.Components.WorstLevel < WearComponents.WarningLevel);
         yield return (T("Next check"), f.Ownership == Ownership.Rented ? T("incl.") : F("in {0:N0} h", Math.Max(0, FleetEconomics.CheckIntervalHours(p) - f.HoursSinceCheck)), false);
         yield return (f.Ownership == Ownership.Owned ? T("Market value") : T("Rate"), FleetTexts.Value(f, p, _gameTime), false);
         if (f.Ownership == Ownership.Owned) yield return (T("Sale proceeds"), Eur(FleetEconomics.SaleValue(p, f, _gameTime)), false);
         if (f.Ownership != Ownership.Rented) yield return (T("Fixed costs/month"), Eur(FleetEconomics.MonthlyFixedCost(p, f)), false);
-        yield return (T("Maintenance reserve/FH"), Eur(CostModel.Maintenance(_economy!, p, 1, f.EffectiveCondition)), f.EffectiveCondition < 70);
+        yield return (T("Maintenance reserve/FH"), Eur(CostModel.Maintenance(_economy, p, 1, f.EffectiveCondition)), f.EffectiveCondition < 70);
     }
 
     private static IEnumerable<PartGroup> GroupsOf(AircraftWear parts) =>

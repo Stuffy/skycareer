@@ -508,7 +508,7 @@
     private static string RegionName(SkyCareer.Domain.World.Airport a) =>
         MissionTexts.CityShort(a) is { Length: > 0 } city ? city : $"{a.Name} ({a.Ident})";
     private IReadOnlyList<(SkyCareer.Domain.World.Airport Airport, DemandEvent Event)> _demand = [];
-    private EconomyTables _economy = EconomyTables.For(Difficulty.Normal);
+    private readonly EconomyTables _economy = new();
 
     /// <summary>Today's fuel price at both ends of a job, so carrying fuel along (tankering) can be weighed.</summary>
     private string? FuelPrices(MissionContract c, AircraftProfile profile) =>
@@ -647,7 +647,6 @@
         _passengerWeightKg = career.PassengerWeightKg;
         _detailedLoad = career.SimBriefDetailedLoad;
         _persistFuel = career.PersistFuel;
-        _economy = EconomyTables.For(career.Difficulty);
         _demand = await Career.GetDemandEventsAsync();
         _fleet = await Career.GetFleetAsync();
         if (Filter.LoadedFor != career.Id)

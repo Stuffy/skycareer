@@ -82,8 +82,8 @@ public sealed class CareerServiceTests : IAsyncLifetime
         return Path.Combine(dir!.FullName, "content");
     }
 
-    private Task<Career> NewCareer(Difficulty difficulty = Difficulty.Normal) =>
-        _svc.CreateCareerAsync("Test", "Test Air", "EDDF", difficulty, null, new DateTime(2026, 10, 15, 8, 0, 0, DateTimeKind.Utc));
+    private Task<Career> NewCareer(CareerPace pace = CareerPace.Realistic) =>
+        _svc.CreateCareerAsync("Test", "Test Air", "EDDF", pace, null, new DateTime(2026, 10, 15, 8, 0, 0, DateTimeKind.Utc));
 
     [Fact]
     public async Task Importer_keeps_usable_airports_and_maps_surfaces()
@@ -181,7 +181,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     [Fact]
     public async Task Scheduled_search_shares_the_hubs_but_caps_the_offers_per_destination()
     {
-        await NewCareer(Difficulty.Easy);
+        await NewCareer(CareerPace.Relaxed);
         await _svc.AcquireAircraftAsync("a20n", Ownership.Rented);
 
         await _svc.SearchMarketAsync(new MissionSearch { MissionTypeIds = new HashSet<string> { "scheduled_pax" } }, rng: new Random(6));
@@ -202,7 +202,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     [Fact]
     public async Task Offers_use_the_career_passenger_and_bag_weight()
     {
-        await NewCareer(Difficulty.Easy);
+        await NewCareer(CareerPace.Relaxed);
         var career = await _svc.GetCareerAsync();
         Assert.Equal(79.38, career.PassengerWeightKg);   // SimBrief's 175 lb
         Assert.Equal(22.68, career.BagWeightKg);         // and 50 lb per bag
@@ -234,7 +234,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     [Fact]
     public async Task Charter_search_keeps_the_capital_share()
     {
-        await NewCareer(Difficulty.Easy);
+        await NewCareer(CareerPace.Relaxed);
         await _svc.AcquireAircraftAsync("a20n", Ownership.Rented);
 
         await _svc.SearchMarketAsync(new MissionSearch { MissionTypeIds = new HashSet<string> { "charter" } }, rng: new Random(8));
@@ -333,7 +333,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     [Fact]
     public async Task Scheduled_flights_keep_one_flight_number_per_route_and_return_legs_take_the_next()
     {
-        await NewCareer(Difficulty.Easy);
+        await NewCareer(CareerPace.Relaxed);
         await _svc.AcquireAircraftAsync("a20n", Ownership.Rented);
         var scheduled = new MissionSearch { MissionTypeIds = new HashSet<string> { "scheduled_pax" } };
         await _svc.SearchMarketAsync(scheduled);
@@ -1418,7 +1418,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
         var career = await NewCareer();
         Assert.Equal(350_000m, career.Cash);
         Assert.Single(await _svc.GetLedgerAsync());
-        await Assert.ThrowsAsync<CareerException>(() => _svc.CreateCareerAsync("X", "Y", "ZZZZ", Difficulty.Normal, null));
+        await Assert.ThrowsAsync<CareerException>(() => _svc.CreateCareerAsync("X", "Y", "ZZZZ", CareerPace.Realistic, null));
     }
 
     [Fact]
@@ -1628,7 +1628,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     [Fact]
     public async Task Selling_returns_dealer_value_and_cancel_costs_ten_percent()
     {
-        await NewCareer(Difficulty.Easy); // a new C172 (450,000 €) exceeds the Normal starting capital
+        await NewCareer(CareerPace.Relaxed); // a new C172 (450,000 €) exceeds the realistic starting capital
         var plane = await _svc.AcquireAircraftAsync("c172", Ownership.Owned);
         await _svc.RefreshMarketAsync(new Random(1));
         var job = (await OffersAsync()).First();
@@ -1708,7 +1708,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     /// <summary>A career with the given market seed and one Caravan "D-ESED" at EDDF.</summary>
     private async Task<Career> SeededCareerAsync(int seed)
     {
-        var career = await _svc.CreateCareerAsync("Test", "Test Air", "EDDF", Difficulty.Normal, null,
+        var career = await _svc.CreateCareerAsync("Test", "Test Air", "EDDF", CareerPace.Realistic, null,
             new DateTime(2026, 10, 15, 8, 0, 0, DateTimeKind.Utc), marketSeed: seed);
         await _svc.AcquireAircraftAsync("c208b", Ownership.Rented, "D-ESED");
         return career;

@@ -37,7 +37,7 @@
                     <MudCard Outlined="true">
                         <MudCardContent>
                             <MudText Typo="Typo.h6">@c.AirlineName</MudText>
-                            <MudText Typo="Typo.body2">@F("Pilot {0} · Base {1} · {2}", c.Name, c.HomeBase, DifficultyText(c.Difficulty))</MudText>
+                            <MudText Typo="Typo.body2">@F("Pilot {0} · Base {1} · {2}", c.Name, c.HomeBase, PaceTexts.Name(c.Pace))</MudText>
                             <MudText Typo="Typo.body2" Class="mt-2">
                                 <span class="@(c.Cash < 0 ? "bad" : "")">@Eur(c.Cash)</span> · @F("Reputation {0} · {1} aircraft", c.Reputation, _fleetCounts.GetValueOrDefault(c.Id))
                             </MudText>
@@ -62,10 +62,12 @@
             <MudItem xs="12" sm="6"><MudTextField @bind-Value="_airline" Label="@T("Airline name")" Variant="Variant.Outlined" /></MudItem>
             <MudItem xs="12" sm="4"><MudTextField @bind-Value="_homeBase" Label="@T("Home base (ICAO)")" Variant="Variant.Outlined" /></MudItem>
             <MudItem xs="12" sm="8">
-                <MudSelect T="Difficulty" @bind-Value="_difficulty" Label="@T("Difficulty")" Variant="Variant.Outlined">
-                    <MudSelectItem Value="Difficulty.Easy">@F("Easy – {0} starting capital, 20 % lower costs", Eur(750_000m))</MudSelectItem>
-                    <MudSelectItem Value="Difficulty.Normal">@F("Normal – {0} starting capital", Eur(350_000m))</MudSelectItem>
-                    <MudSelectItem Value="Difficulty.Hard">@F("Hard – {0} starting capital, 20 % higher costs", Eur(150_000m))</MudSelectItem>
+                <MudSelect T="CareerPace" @bind-Value="_pace" Label="@T("Career pace")" Variant="Variant.Outlined"
+                           HelperText="@T("Multiplies mission pay; costs and aircraft prices stay realistic. Can be changed later on the airline page.")">
+                    @foreach (var p in CareerPaces.All)
+                    {
+                        <MudSelectItem Value="p">@PaceTexts.Option(p)</MudSelectItem>
+                    }
                 </MudSelect>
             </MudItem>
             <MudItem xs="12" sm="6"><MudTextField @bind-Value="_simBriefUser" Label="@T("SimBrief username (optional)")" Variant="Variant.Outlined" /></MudItem>
@@ -88,7 +90,7 @@
     private string _name = "", _airline = "", _homeBase = "EDDF";
     private string? _simBriefUser;
     private int? _seed;
-    private Difficulty _difficulty = Difficulty.Normal;
+    private CareerPace _pace = CareerPace.Realistic;
 
     protected override bool NeedsCareer => false;
 
@@ -131,9 +133,8 @@
     {
         if (string.IsNullOrWhiteSpace(_name) || string.IsNullOrWhiteSpace(_airline))
             throw new CareerException(T("Please enter a pilot name and an airline."));
-        await Career.CreateCareerAsync(_name, _airline, _homeBase, _difficulty, _simBriefUser, marketSeed: _seed);
+        await Career.CreateCareerAsync(_name, _airline, _homeBase, _pace, _simBriefUser, marketSeed: _seed);
         Nav.NavigateTo("fleet");
     }, T("Career created – next, acquire an aircraft."));
 
-    private static string DifficultyText(Difficulty d) => d switch { Difficulty.Easy => T("Easy"), Difficulty.Hard => T("Hard"), _ => T("Normal") };
 }

@@ -149,7 +149,8 @@ public sealed partial class CareerService
                 for (int attempt = 0; attempt < 10 && offer is null; attempt++)
                     offer = generators.Get(type).TryGenerate(new GenerationContext(stepType, profile, origin, airports, career.GameTime, draw)
                     {
-                        Masses = PassengerMassTable.ForCareer(career.PassengerWeightKg, career.BagWeightKg), Reputation = career.Reputation
+                        Masses = PassengerMassTable.ForCareer(career.PassengerWeightKg, career.BagWeightKg), Reputation = career.Reputation,
+                        PayFactor = CareerPaces.PayFactor(career.Pace)
                     });
                 if (offer is null) continue;
                 var contract = ToContract(offer, career, aircraft);

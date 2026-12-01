@@ -103,7 +103,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
     }
 
     /// <param name="marketSeed">Seed of the job market (same seed and date = same jobs); null or ≤ 0 = random.</param>
-    public async Task<Career> CreateCareerAsync(string name, string airline, string homeBase, Difficulty difficulty, string? simBriefUser,
+    public async Task<Career> CreateCareerAsync(string name, string airline, string homeBase, CareerPace pace, string? simBriefUser,
         DateTime? startTime = null, int? marketSeed = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
@@ -117,14 +117,14 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             Name = name.Trim(),
             AirlineName = airline.Trim(),
             HomeBase = home.Ident,
-            Difficulty = difficulty,
+            Pace = pace,
             SimBriefUser = string.IsNullOrWhiteSpace(simBriefUser) ? null : simBriefUser.Trim(),
             MarketSeed = marketSeed is > 0 and var seed ? seed : Random.Shared.Next(1, int.MaxValue),
             GameTime = start,
             FixedCostsBookedThrough = new DateTime(start.Year, start.Month, 1, 0, 0, 0, DateTimeKind.Utc)
         };
         db.Careers.Add(career);
-        Book(db, career, LedgerCategory.StartingCapital, EconomyTables.StartingCash(difficulty), L.T("Starting capital"));
+        Book(db, career, LedgerCategory.StartingCapital, CareerPaces.StartingCash(pace), L.T("Starting capital"));
         await db.SaveChangesAsync();
         ActiveCareerId = career.Id;
         Changed?.Invoke();
@@ -172,6 +172,17 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         career.AirlineTelephony = telephony;
         career.Name = pilotName.Trim();
         career.HomeBase = home.Ident;
+        await db.SaveChangesAsync();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Changes the career pace. Only offers generated from now on pay at the new rate.</summary>
+    public async Task SetPaceAsync(CareerPace pace)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var career = await RequireCareer(db);
+        if (career.Pace == pace) return;
+        career.Pace = pace;
         await db.SaveChangesAsync();
         Changed?.Invoke();
     }
@@ -470,7 +481,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
         var (aircraft, profile, from, to) = await CheckRelocationAsync(db, career, aircraftId, destination);
-        return CostModel.Ferry(EconomyTables.For(career.Difficulty), profile, aircraft, from, to, career.GameTime);
+        return CostModel.Ferry(new EconomyTables(), profile, aircraft, from, to, career.GameTime);
     }
 
     /// <summary>
@@ -487,7 +498,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         FerryEstimate? ferry = null;
         if (ferryFlight)
         {
-            ferry = CostModel.Ferry(EconomyTables.For(career.Difficulty), profile, aircraft, from, to, career.GameTime);
+            ferry = CostModel.Ferry(new EconomyTables(), profile, aircraft, from, to, career.GameTime);
             if (career.Cash < ferry.Total) throw new CareerException(L.F("Not enough money for the ferry flight ({0}).", L.Eur(ferry.Total)));
             foreach (var line in ferry.Costs) Book(db, career, line.Category, -line.Amount, line.Description, aircraft.Id);
             aircraft.AirframeHours += ferry.AirHours;
@@ -618,7 +629,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
                 var ctxBase = new GenerationContext(type, profile, origin, airports, career.GameTime, draw)
                 {
                     Search = search, RecentDestinations = recent, Masses = masses, VaryBaggage = career.SimBriefDetailedLoad,
-                    Reputation = career.Reputation, Demand = a => DemandEvents.At(demandSeed, career.GameTime, a),
+                    Reputation = career.Reputation, PayFactor = CareerPaces.PayFactor(career.Pace), Demand = a => DemandEvents.At(demandSeed, career.GameTime, a),
                     DestinationFull = a => perDestination.GetValueOrDefault((a.Ident.ToUpperInvariant(), type.Id)) >= MaxOffersPerDestination,
                     Unserved = a => !served.Contains(a.Ident)
                 };
@@ -782,7 +793,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             ? Math.Max(0, loaded - before)
             : null;
         var s = FlightSettlement.Settle(new SettlementInput(type, c, profile, aircraft, origin, destination, nearest, result,
-            departure, EconomyTables.For(career.Difficulty), ExternalGroundCosts: career.GsxCostsEnabled, FuelUpliftKg: uplift,
+            departure, new EconomyTables(), ExternalGroundCosts: career.GsxCostsEnabled, FuelUpliftKg: uplift,
             PackageBonus: await PackageBonusAsync(db, c, type), PackageKind: c.Kind)
         {
             StoryBonus = StoryStepOf(c) is { } story ? (story.Bonus, story.DisplayTitle) : null

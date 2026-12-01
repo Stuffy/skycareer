@@ -5,7 +5,7 @@ using SkyCareer.Localization;
 
 namespace SkyCareer.Domain.Finance;
 
-/// <summary>Tunable economy figures. Defaults are rough European 2026 levels; a career can scale them by difficulty.</summary>
+/// <summary>Tunable economy figures: rough European 2026 levels. Costs are the same for every career pace.</summary>
 public sealed record EconomyTables
 {
     public decimal JetAPerKg { get; init; } = 0.95m;
@@ -20,21 +20,6 @@ public sealed record EconomyTables
     /// <summary>En-route charge per 100 km, scaled by sqrt(MTOW t / 50) like EUROCONTROL's weight factor.</summary>
     public decimal NavigationRatePer100Km { get; init; } = 60m;
     public decimal CargoHandlingPerKg { get; init; } = 0.08m;
-
-    /// <summary>Multiplier on all costs (Easy 0.8, Normal 1, Hard 1.2).</summary>
-    public decimal CostFactor { get; init; } = 1m;
-
-    public static EconomyTables For(Difficulty d) => new()
-    {
-        CostFactor = d switch { Difficulty.Easy => 0.8m, Difficulty.Hard => 1.2m, _ => 1m }
-    };
-
-    public static decimal StartingCash(Difficulty d) => d switch
-    {
-        Difficulty.Easy => 750_000m,
-        Difficulty.Hard => 150_000m,
-        _ => 350_000m
-    };
 }
 
 public sealed record CostLine(LedgerCategory Category, decimal Amount, string Description);
@@ -55,7 +40,7 @@ public static class CostModel
         // Deterministic per airport and day (also across app restarts, so no string.GetHashCode) so the price
         // shown before the flight is the one charged after it.
         double swing = (new Random(StableSeed(airport.Ident, gameTime)).NextDouble() * 2 - 1) * t.FuelPriceVariation;
-        return Math.Round(basePrice * sizeFactor * FuelRegionFactor(airport) * (decimal)(1 + swing) * t.CostFactor, 3);
+        return Math.Round(basePrice * sizeFactor * FuelRegionFactor(airport) * (decimal)(1 + swing), 3);
     }
 
     /// <summary>Fuel is this much dearer at a strip without an ICAO code: it has to be brought there.</summary>
@@ -101,14 +86,14 @@ public static class CostModel
             AirportSize.Small => (25m, 4m),
             _ => (15m, 3m)
         };
-        return Math.Round((fixedFee + perTonne * (decimal)tonnes) * t.CostFactor, 2);
+        return Math.Round((fixedFee + perTonne * (decimal)tonnes), 2);
     }
 
     public static decimal Handling(EconomyTables t, Airport airport, int passengers, double cargoKg)
     {
         decimal perPax = airport.Size switch { AirportSize.Large => 8m, AirportSize.Medium => 6m, AirportSize.Small => 2m, _ => 0m };
         decimal turnaround = airport.Size switch { AirportSize.Large => 180m, AirportSize.Medium => 90m, AirportSize.Small => 20m, _ => 0m };
-        return Math.Round((turnaround + perPax * passengers + t.CargoHandlingPerKg * (decimal)cargoKg) * t.CostFactor, 2);
+        return Math.Round((turnaround + perPax * passengers + t.CargoHandlingPerKg * (decimal)cargoKg), 2);
     }
 
     public static decimal Navigation(EconomyTables t, AircraftProfile a, double distanceNm, bool ifr)
@@ -116,20 +101,20 @@ public static class CostModel
         if (!ifr || a.MaxTakeoffKg < 2000) return 0;
         double km = distanceNm * 1.852;
         double weightFactor = Math.Sqrt(a.MaxTakeoffKg / 1000.0 / 50.0);
-        return Math.Round(t.NavigationRatePer100Km * (decimal)(km / 100 * weightFactor) * t.CostFactor, 2);
+        return Math.Round(t.NavigationRatePer100Km * (decimal)(km / 100 * weightFactor), 2);
     }
 
     public static decimal Catering(EconomyTables t, int passengers, double blockHours) =>
-        Math.Round((blockHours > 1 ? t.CateringPerPaxLong : t.CateringPerPaxShort) * passengers * t.CostFactor, 2);
+        Math.Round((blockHours > 1 ? t.CateringPerPaxLong : t.CateringPerPaxShort) * passengers, 2);
 
     /// <summary>The player flies as captain; additional flight crew and cabin crew are paid per block hour.</summary>
     public static decimal Crew(EconomyTables t, AircraftProfile a, double blockHours) =>
         Math.Round((Math.Max(0, a.Pilots - 1) * t.CopilotPerBlockHour + a.CabinCrewCount * t.CabinCrewPerBlockHour)
-                   * (decimal)blockHours * t.CostFactor, 2);
+                   * (decimal)blockHours, 2);
 
     /// <summary>Worn aircraft cost more to keep flying: up to +50 % at condition 0.</summary>
     public static decimal Maintenance(EconomyTables t, AircraftProfile a, double flightHours, double condition) =>
-        Math.Round(a.Economics.MaintenancePerFlightHour * (decimal)flightHours * (1 + (decimal)(100 - condition) / 200m) * t.CostFactor, 2);
+        Math.Round(a.Economics.MaintenancePerFlightHour * (decimal)flightHours * (1 + (decimal)(100 - condition) / 200m), 2);
 
     /// <summary>
     /// Costs of a ferry flight without passengers, flown by a hired crew (all pilots paid, no cabin crew):
@@ -149,7 +134,7 @@ public static class CostModel
             new(LedgerCategory.LandingFee, LandingFee(t, a, to), L.F("Ferry flight {0}: landing fee {1}", route, to.Ident)),
             new(LedgerCategory.Handling, Handling(t, from, 0, 0) + Handling(t, to, 0, 0), L.F("Ferry flight {0}: handling", route)),
             new(LedgerCategory.Navigation, Navigation(t, a, distance, true), L.F("Ferry flight {0}: ATC charges", route)),
-            new(LedgerCategory.Crew, Math.Round(a.Pilots * t.CopilotPerBlockHour * (decimal)blockHours * t.CostFactor, 2),
+            new(LedgerCategory.Crew, Math.Round(a.Pilots * t.CopilotPerBlockHour * (decimal)blockHours, 2),
                 L.F("Ferry flight {0}: ferry crew", route)),
             aircraft.Ownership == Ownership.Rented
                 ? new(LedgerCategory.Rent, Math.Round(aircraft.RentPerBlockHour * (decimal)Math.Max(1, blockHours), 2),

@@ -21,7 +21,8 @@ public sealed partial class CareerService
 
     private async Task<List<UsedListing>> UsedListingsAsync(SkyCareerDb db, Career career)
     {
-        var home = await RequireAirport(db, career.HomeBase);
+        // Without airport data there are no sellers; the fleet page still loads.
+        if (await LoadAirportAsync(db, career.HomeBase) is not { } home) return [];
         var sellers = (await AirportsWithinAsync(db, home.Position, UsedAircraftMarket.SellerRadiusNm, 800))
             .Where(a => a.Size is AirportSize.Medium or AirportSize.Large && !a.IsMilitary && a.KnownToSim
                         && a.Position.DistanceNmTo(home.Position) <= UsedAircraftMarket.SellerRadiusNm)

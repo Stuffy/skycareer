@@ -2,6 +2,25 @@
 
 All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Career pace instead of difficulty:** choose how fast your airline grows – Realistic (real-world rates), Relaxed ×2,
+  Fast ×3, Rapid ×5 or Arcade ×10. The pace multiplies the pay of new jobs and the starting capital; costs and aircraft
+  prices stay realistic. It can be changed at any time on the airline page. Existing careers on Easy become Relaxed,
+  Normal and Hard become Realistic.
+- **Aircraft financing:** buy an aircraft with 20, 30 or 50 % down and a loan over 5 or 10 years, repaid per block hour
+  flown with 6 % interest a year. How much the bank lends depends on your equity and reputation. Loans can be paid off
+  early on the aircraft page and are settled automatically when you sell.
+- **Used aircraft:** a new set of used aircraft every game week at airports within 1,500 nm of your home base – older,
+  with hours and wear, but far cheaper than new. Buy or finance them, then have them delivered or pick them up.
+
+### Changed
+- **Lease and insurance per block hour:** since game time only moves while you fly, monthly rates cost almost nothing
+  per flight and made leasing far cheaper than renting. Lease rates and insurance are now charged with each flight
+  (spread over a typical number of hours per month), and a new lease takes a deposit of two monthly rates that you get
+  back when you return the aircraft.
+
 ## 0.7.0 – 2026-11-30
 
 ### Added

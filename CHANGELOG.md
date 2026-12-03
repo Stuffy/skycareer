@@ -2,7 +2,7 @@
 
 All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.8.0 – 2026-12-03
 
 ### Added
 - **Career pace instead of difficulty:** choose how fast your airline grows – Realistic (real-world rates), Relaxed ×2,

@@ -2,6 +2,14 @@
 
 All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+- **Wear from MSFS no longer counts twice:** the sim's wear during a flight lowered the components *and* the overall
+  condition, so you paid for it once with the component repairs and again with the full repair – on a Citation X
+  around 80,000 € per condition point. It now only wears the components. Existing aircraft get back the condition the
+  sim's wear took since their last full repair.
+
 ## 0.8.0 – 2026-12-03
 
 ### Added

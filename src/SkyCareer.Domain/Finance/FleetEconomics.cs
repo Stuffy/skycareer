@@ -65,12 +65,6 @@ public static class FleetEconomics
     }
 
     /// <summary>
-    /// Extra condition loss from the sim's wear during a flight: the average component loss in percent, scaled by
-    /// <see cref="WearComponents.SimWearFactor"/>.
-    /// </summary>
-    public static double SimConditionLoss(AircraftWear delta) => delta.AverageLoss * 100 * WearComponents.SimWearFactor;
-
-    /// <summary>
     /// Cost to restore the given components (all when <paramref name="ids"/> is null): per component the new price ×
     /// <see cref="WearComponents.ComponentRepairShare"/> × wear, rounded once for the whole job.
     /// </summary>

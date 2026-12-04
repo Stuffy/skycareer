@@ -25,12 +25,6 @@ public static class WearComponents
     /// <summary>Below this a component shows as a warning (departure check, fleet).</summary>
     public const double WarningLevel = 0.70;
 
-    /// <summary>
-    /// Condition points per percentage point of average component loss reported by the sim during a flight. A first
-    /// estimate, to be tuned once real per-flight deltas are known.
-    /// </summary>
-    public const double SimWearFactor = 1.0;
-
     /// <summary>Stable group ids (not shown as such; see <see cref="GroupName"/>).</summary>
     public const string LandingGear = "Landing gear", Tires = "Tires", Brakes = "Brakes", Engine = "Engine",
         Controls = "Flight controls", Hydraulics = "Hydraulics", Electrics = "Electrical", Fuel = "Fuel system",

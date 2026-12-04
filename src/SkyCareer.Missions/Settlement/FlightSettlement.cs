@@ -307,15 +307,15 @@ public static class FlightSettlement
             AddCost(lines, fixedCost.Category, fixedCost.Amount, fixedCost.Description);
 
         double conditionLoss = outcome == FlightOutcome.Crashed ? 60 : FleetEconomics.ConditionLoss(airHours, r.TouchdownFpm, r.MaxGForce);
+        // The sim's wear only wears the components (CompleteFlightAsync), not the overall condition as well: it is
+        // repaired per component, and counting it twice made the airframe repair cost most of a new aircraft.
         if (outcome != FlightOutcome.Crashed && r.SimWearDelta is { IsEmpty: false } wear)
         {
-            double simLoss = FleetEconomics.SimConditionLoss(wear);
-            conditionLoss += simLoss;
             var worn = wear.GroupLosses().Where(g => g.Loss >= 0.00005).Take(3)
                 .Select(g => $"{g.Group} −{g.Loss * 100:0.##} %").ToList();
             notes.Add(worn.Count == 0
                 ? L.T("MSFS wear: none measurable.")
-                : L.F("MSFS wear: {0} (condition −{1:0.##} %).", string.Join(", ", worn), simLoss));
+                : L.F("MSFS wear: {0}.", string.Join(", ", worn)));
         }
         if (c.Event == InFlightEventKind.TechnicalWarning && c.EventAccepted == false && outcome != FlightOutcome.Crashed)
             conditionLoss += Events.InFlightEvents.IgnoredWarningConditionLoss;

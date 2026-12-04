@@ -1023,8 +1023,8 @@ public sealed class CareerServiceTests : IAsyncLifetime
 
         var s = automation.LastSettlement!;
         Assert.Contains(s.Notes, n => n.StartsWith("MSFS wear: Tires −30 %"));
-        double model = FleetEconomics.ConditionLoss(s.AirHours, -150, 1.2);
-        Assert.Equal(model + 30.0 / 4, s.ConditionLoss, 3);
+        // The sim's wear goes to the components only, the overall condition follows the model alone.
+        Assert.Equal(FleetEconomics.ConditionLoss(s.AirHours, -150, 1.2), s.ConditionLoss, 3);
 
         // SkyCareer's own state starts as new, so the tires are at 70 %: exactly the warning level is still fine.
         var plane = (await _svc.GetFleetAsync()).Single();

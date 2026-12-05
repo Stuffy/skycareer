@@ -365,8 +365,10 @@
 }
 
 <MudPaper Class="pa-4">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2">
-        <MudText Typo="Typo.h6">@T("Offers")</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2" Spacing="2" Wrap="Wrap.Wrap">
+        <MudTooltip Text="@T("Click a column header to sort.")">
+            <MudText Typo="Typo.h6">@T("Offers")</MudText>
+        </MudTooltip>
         @if (_offers.Count > 0)
         {
             <MudText Typo="Typo.body2">@F("{0} of {1}", VisibleOffers.Count(), _offers.Count)</MudText>
@@ -377,7 +379,20 @@
             </MudChip>
         </MudTooltip>
         <MudSpacer />
-        <MudText Typo="Typo.caption">@T("Click a column header to sort.")</MudText>
+        @ListChip(T("Story"), Filter.StoryOnly, Icons.Material.Filled.AutoStories, () => Filter.StoryOnly = !Filter.StoryOnly)
+        @ListChip(T("Packages"), Filter.PackagesOnly, Icons.Material.Filled.Inventory2, () => Filter.PackagesOnly = !Filter.PackagesOnly)
+        @ListChip(T("Demand bonus"), Filter.DemandOnly, Icons.Material.Filled.TrendingUp, () => Filter.DemandOnly = !Filter.DemandOnly)
+        @ListChip(T("Network routes"), Filter.RouteOnly, Icons.Material.Filled.Hub, () => Filter.RouteOnly = !Filter.RouteOnly)
+        <div style="width:200px">
+            <MudSelect T="string" @bind-Value="Filter.ClientId" @bind-Value:after="FilterChanged" Label="@T("Client")" Variant="Variant.Outlined" Margin="Margin.Dense"
+                       Dense="true" Clearable="true" ToStringFunc="ClientLabel">
+                <MudSelectItem T="string" Value="@MarketFilter.NoClient">@T("Jobs without a client")</MudSelectItem>
+                @foreach (var client in Career.Content.Clients)
+                {
+                    <MudSelectItem T="string" Value="@client.Id">@client.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
     </MudStack>
     @if (_fleet.Count == 0)
     {
@@ -940,6 +955,19 @@
         BuildMapData();
         return SaveFilterAsync();
     }
+
+    /// <summary>Toggle chip for a list-only filter in the offers header.</summary>
+    private RenderFragment ListChip(string label, bool on, string icon, Action toggle) =>
+        @<MudChip T="string" Size="Size.Small" Icon="@icon" Text="@label"
+                  Color="@(on ? Color.Primary : Color.Default)" Variant="@(on ? Variant.Filled : Variant.Outlined)"
+                  OnClick="@(() => { toggle(); return FilterChanged(); })" />;
+
+    private string ClientLabel(string? id) => id switch
+    {
+        null => "",
+        MarketFilter.NoClient => T("Jobs without a client"),
+        _ => Career.Client(id)?.Name ?? id
+    };
 
     private static readonly (string Category, string Color)[] CategoryColors =
     [

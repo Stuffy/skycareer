@@ -1,17 +1,26 @@
-@* Job search: the criteria filter the list and steer "Search jobs". *@
+@* Job search: the criteria filter the list and steer "Search jobs". The list-only filters sit in the offers header. *@
 @inject CareerService Career
 
-<MudPaper Class="pa-4 mb-4">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-        <MudIconButton Icon="@(Filter.Expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small"
-                       OnClick="ToggleExpanded" aria-label="@T("Expand/collapse filter")" />
-        <MudText Typo="Typo.h6">@T("Job search")</MudText>
-        @if (Filter.ActiveCount > 0)
+<MudPaper Class="pa-3 mb-4">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Style="cursor:pointer; user-select:none" @onclick="ToggleExpanded"
+                  title="@T("Expand/collapse filter")">
+            <MudIcon Icon="@(Filter.Expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" />
+            <MudIcon Icon="@Icons.Material.Filled.FilterList" Size="Size.Small" />
+            <MudText Typo="Typo.h6">@T("Job search")</MudText>
+        </MudStack>
+        @{ var chips = ActiveChips(); }
+        @if (chips.Count == 0)
         {
-            <MudChip T="string" Size="Size.Small" Color="Color.Primary">@F("{0} filters active", Filter.ActiveCount)</MudChip>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@T("No search criteria – all jobs")</MudText>
+        }
+        @foreach (var chip in chips)
+        {
+            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" Text="@chip.Label"
+                     OnClose="@(_ => Clear(chip.Clear))" />
         }
         <MudSpacer />
-        <MudButton Variant="Variant.Text" Disabled="@(Busy || Filter.ActiveCount == 0)" OnClick="Reset">@T("Reset filters")</MudButton>
+        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(Busy || Filter.ActiveCount == 0)" OnClick="Reset">@T("Reset filters")</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" Disabled="@(Busy || !HasFleet)" OnClick="OnSearch">
             @T("Search jobs")
         </MudButton>
@@ -19,51 +28,70 @@
 
     @if (Filter.Expanded)
     {
-        <MudGrid Class="mt-1" Spacing="2">
-            <MudItem xs="12" md="4">
-                <MudSelect T="Guid?" @bind-Value="Filter.AircraftId" @bind-Value:after="Changed" Label="@T("Aircraft")" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
-                           ToStringFunc="AircraftLabel">
-                    @foreach (var f in Fleet)
-                    {
-                        <MudSelectItem T="Guid?" Value="@f.Id">@AircraftLabel(f.Id)</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" md="4">
-                <MudSelect T="string" MultiSelection="true" @bind-SelectedValues="Filter.MissionTypeIds" @bind-SelectedValues:after="Changed"
-                           Label="@T("Mission types (empty = all)")" Variant="Variant.Outlined" Margin="Margin.Dense"
-                           ToStringFunc="@(id => id is null ? "" : TypeName(id))">
-                    @foreach (var t in MissionTypes)
-                    {
-                        <MudSelectItem T="string" Value="@t.Id">@MissionTexts.TypeOption(t, Reputation)</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="6" md="2"><MudNumericField T="double?" @bind-Value="Filter.DistanceMinNm" @bind-Value:after="Changed" Label="@T("Distance min (nm)")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" /></MudItem>
-            <MudItem xs="6" md="2"><MudNumericField T="double?" @bind-Value="Filter.DistanceMaxNm" @bind-Value:after="Changed" Label="@T("Distance max (nm)")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" /></MudItem>
+        <div class="filter-groups mt-3">
+            <div>
+                <MudText Typo="Typo.overline" Class="d-block">@T("Aircraft & mission")</MudText>
+                <MudStack Spacing="2">
+                    <MudSelect T="Guid?" @bind-Value="Filter.AircraftId" @bind-Value:after="Changed" Label="@T("Aircraft")" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                               ToStringFunc="AircraftLabel">
+                        @foreach (var f in Fleet)
+                        {
+                            <MudSelectItem T="Guid?" Value="@f.Id">@AircraftLabel(f.Id)</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudSelect T="string" MultiSelection="true" @bind-SelectedValues="Filter.MissionTypeIds" @bind-SelectedValues:after="Changed"
+                               Label="@T("Mission types (empty = all)")" Variant="Variant.Outlined" Margin="Margin.Dense"
+                               ToStringFunc="@(id => id is null ? "" : TypeName(id))">
+                        @foreach (var t in MissionTypes)
+                        {
+                            <MudSelectItem T="string" Value="@t.Id">@MissionTexts.TypeOption(t, Reputation)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudStack>
+            </div>
 
-            <MudItem xs="6" md="2"><MudNumericField T="int?" @bind-Value="Filter.PaxMin" @bind-Value:after="Changed" Label="@T("Passengers min")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" /></MudItem>
-            <MudItem xs="6" md="2"><MudNumericField T="int?" @bind-Value="Filter.PaxMax" @bind-Value:after="Changed" Label="@T("Passengers max")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" /></MudItem>
-            <MudItem xs="6" md="2"><MudNumericField T="double?" @bind-Value="Filter.CargoMinKg" @bind-Value:after="Changed" Label="@T("Cargo min (kg)")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" /></MudItem>
-            <MudItem xs="6" md="2"><MudNumericField T="decimal?" @bind-Value="Filter.PayoutMin" @bind-Value:after="Changed" Label="@T("Payout min (€)")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" /></MudItem>
-            <MudItem xs="6" md="2">
-                <MudNumericField T="decimal?" @bind-Value="Filter.PayPerHourMin" @bind-Value:after="Changed" Label="@T("Pay per block hour min (€)")" Min="0" Step="100"
-                                 Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" HelperText="@T("Planned block time at cruise speed")" />
-            </MudItem>
-            <MudItem xs="6" md="2"><MudNumericField T="double?" @bind-Value="Filter.MinRunwayM" @bind-Value:after="Changed" Label="@T("Destination runway min (m)")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" /></MudItem>
-            <MudItem xs="6" md="2">
-                <MudSelect T="AirportSize" MultiSelection="true" @bind-SelectedValues="Filter.Sizes" @bind-SelectedValues:after="Changed"
-                           Label="@T("Destination size (empty = all)")" Variant="Variant.Outlined" Margin="Margin.Dense"
-                           ToStringFunc="SizeText">
-                    @foreach (var s in Enum.GetValues<AirportSize>())
-                    {
-                        <MudSelectItem T="AirportSize" Value="@s">@SizeText(s)</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
+            <div>
+                <MudText Typo="Typo.overline" Class="d-block">@T("Route and load")</MudText>
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="2">
+                        <MudNumericField HideSpinButtons="true" T="double?" @bind-Value="Filter.DistanceMinNm" @bind-Value:after="Changed" Label="@T("Distance from (nm)")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                        <MudNumericField HideSpinButtons="true" T="double?" @bind-Value="Filter.DistanceMaxNm" @bind-Value:after="Changed" Label="@T("to (nm)")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                    </MudStack>
+                    <div style="display:grid; grid-template-columns:1fr 1fr 1.6fr; gap:8px">
+                        <MudNumericField HideSpinButtons="true" T="int?" @bind-Value="Filter.PaxMin" @bind-Value:after="Changed" Label="@T("Pax from")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                        <MudNumericField HideSpinButtons="true" T="int?" @bind-Value="Filter.PaxMax" @bind-Value:after="Changed" Label="@T("to")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                        <MudNumericField HideSpinButtons="true" T="double?" @bind-Value="Filter.CargoMinKg" @bind-Value:after="Changed" Label="@T("Cargo min (kg)")" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                    </div>
+                </MudStack>
+            </div>
 
-            <MudItem xs="12">
-                <MudStack Row="true" Spacing="4" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+            <div>
+                <MudText Typo="Typo.overline" Class="d-block">@T("Pay")</MudText>
+                <MudStack Spacing="2">
+                    <MudNumericField HideSpinButtons="true" T="decimal?" @bind-Value="Filter.PayoutMin" @bind-Value:after="Changed" Label="@T("Payout min (€)")" Min="0" Step="1000" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                    <MudTooltip Text="@T("Planned block time at cruise speed")" Placement="Placement.Bottom" RootStyle="display:block">
+                        <MudNumericField HideSpinButtons="true" T="decimal?" @bind-Value="Filter.PayPerHourMin" @bind-Value:after="Changed" Label="@T("Pay per block hour min (€)")" Min="0" Step="100"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                    </MudTooltip>
+                </MudStack>
+            </div>
+
+            <div style="grid-column:1 / -1">
+                <MudText Typo="Typo.overline" Class="d-block">@T("Destination")</MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+                    <div style="min-width:220px">
+                        <MudSelect T="AirportSize" MultiSelection="true" @bind-SelectedValues="Filter.Sizes" @bind-SelectedValues:after="Changed"
+                                   Label="@T("Destination size (empty = all)")" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   ToStringFunc="SizeText">
+                            @foreach (var s in Enum.GetValues<AirportSize>())
+                            {
+                                <MudSelectItem T="AirportSize" Value="@s">@SizeText(s)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    <div style="width:180px">
+                        <MudNumericField HideSpinButtons="true" T="double?" @bind-Value="Filter.MinRunwayM" @bind-Value:after="Changed" Label="@T("Runway min (m)")" Min="0" Step="100" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" />
+                    </div>
                     <MudCheckBox T="bool" @bind-Value="Filter.RequirePaved" @bind-Value:after="Changed" Label="@T("Paved runway")" Dense="true" />
                     <MudCheckBox T="bool" @bind-Value="Filter.RequireLighted" @bind-Value:after="Changed" Label="@T("Lighted runway")" Dense="true" />
                     <MudCheckBox T="bool" @bind-Value="Filter.ScheduledServiceOnly" @bind-Value:after="Changed" Label="@T("Scheduled service only")" Dense="true" />
@@ -71,28 +99,8 @@
                         <MudCheckBox T="bool" @bind-Value="Filter.KnownToSimOnly" @bind-Value:after="Changed" Label="@T("Only airfields known to MSFS")" Dense="true" />
                     </MudTooltip>
                 </MudStack>
-            </MudItem>
-
-            <MudItem xs="12" md="4">
-                <MudSelect T="string" @bind-Value="Filter.ClientId" @bind-Value:after="Changed" Label="@T("Client (list only)")" Variant="Variant.Outlined" Margin="Margin.Dense"
-                           Clearable="true" ToStringFunc="ClientLabel">
-                    <MudSelectItem T="string" Value="@MarketFilter.NoClient">@T("Jobs without a client")</MudSelectItem>
-                    @foreach (var c in Career.Content.Clients)
-                    {
-                        <MudSelectItem T="string" Value="@c.Id">@c.Name</MudSelectItem>
-                    }
-                </MudSelect>
-            </MudItem>
-            <MudItem xs="12" md="8">
-                <MudStack Row="true" Spacing="4" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Style="height:100%">
-                    <MudCheckBox T="bool" @bind-Value="Filter.StoryOnly" @bind-Value:after="Changed" Label="@T("Story jobs only")" Dense="true" />
-                    <MudCheckBox T="bool" @bind-Value="Filter.PackagesOnly" @bind-Value:after="Changed" Label="@T("Packages only (return, multi-stop)")" Dense="true" />
-                    <MudCheckBox T="bool" @bind-Value="Filter.DemandOnly" @bind-Value:after="Changed" Label="@T("Demand bonus only")" Dense="true" />
-                    <MudCheckBox T="bool" @bind-Value="Filter.RouteOnly" @bind-Value:after="Changed" Label="@T("Network routes only")" Dense="true" />
-                    <MudText Typo="Typo.caption">@T("These filter the list only, not the job search.")</MudText>
-                </MudStack>
-            </MudItem>
-        </MudGrid>
+            </div>
+        </div>
         @if (AirportDataOutdated)
         {
             <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
@@ -102,6 +110,10 @@
         }
     }
 </MudPaper>
+
+<style>
+    .filter-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px 24px; }
+</style>
 
 @code {
     [Parameter, EditorRequired] public MarketFilter Filter { get; set; } = null!;
@@ -131,15 +143,55 @@
         return Changed();
     }
 
+    private Task Clear(Action clear)
+    {
+        clear();
+        return Changed();
+    }
+
+    /// <summary>One removable chip per active search criterion (the list-only filters live in the offers header).</summary>
+    private List<(string Label, Action Clear)> ActiveChips()
+    {
+        var chips = new List<(string, Action)>();
+        if (Filter.AircraftId is { } id)
+            chips.Add((Fleet.FirstOrDefault(f => f.Id == id)?.Registration ?? T("Aircraft"), () => Filter.AircraftId = null));
+        if (Filter.MissionTypeIds.Count == 1)
+            chips.Add((TypeName(Filter.MissionTypeIds.First()), () => Filter.MissionTypeIds = []));
+        else if (Filter.MissionTypeIds.Count > 1)
+            chips.Add((F("{0} mission types", Filter.MissionTypeIds.Count), () => Filter.MissionTypeIds = []));
+        if (Filter.DistanceMinNm is not null || Filter.DistanceMaxNm is not null)
+            chips.Add(((Filter.DistanceMinNm, Filter.DistanceMaxNm) switch
+            {
+                ({ } min, { } max) => F("{0:N0}–{1:N0} nm", min, max),
+                ({ } min, null) => F("≥ {0:N0} nm", min),
+                (_, var max) => F("≤ {0:N0} nm", max ?? 0)
+            }, () => (Filter.DistanceMinNm, Filter.DistanceMaxNm) = (null, null)));
+        if (Filter.PaxMin is not null || Filter.PaxMax is not null)
+            chips.Add(((Filter.PaxMin, Filter.PaxMax) switch
+            {
+                ({ } min, { } max) => F("{0}–{1} pax", min, max),
+                ({ } min, null) => F("≥ {0} pax", min),
+                (_, var max) => F("≤ {0} pax", max ?? 0)
+            }, () => (Filter.PaxMin, Filter.PaxMax) = (null, null)));
+        if (Filter.CargoMinKg is { } cargo)
+            chips.Add((F("Cargo ≥ {0:N0} kg", cargo), () => Filter.CargoMinKg = null));
+        if (Filter.PayoutMin is { } payout)
+            chips.Add((F("Payout ≥ {0}", Eur(payout)), () => Filter.PayoutMin = null));
+        if (Filter.PayPerHourMin is { } perHour)
+            chips.Add((F("≥ {0} per block hour", Eur(perHour)), () => Filter.PayPerHourMin = null));
+        if (Filter.Sizes.Count > 0)
+            chips.Add((string.Join(" / ", Filter.Sizes.Select(SizeText)), () => Filter.Sizes = []));
+        if (Filter.MinRunwayM is { } runway)
+            chips.Add((F("Runway ≥ {0:N0} m", runway), () => Filter.MinRunwayM = null));
+        if (Filter.RequirePaved) chips.Add((T("Paved runway"), () => Filter.RequirePaved = false));
+        if (Filter.RequireLighted) chips.Add((T("Lighted runway"), () => Filter.RequireLighted = false));
+        if (Filter.ScheduledServiceOnly) chips.Add((T("Scheduled service only"), () => Filter.ScheduledServiceOnly = false));
+        if (Filter.KnownToSimOnly) chips.Add((T("Only airfields known to MSFS"), () => Filter.KnownToSimOnly = false));
+        return chips;
+    }
+
     private string AircraftLabel(Guid? id) =>
         Fleet.FirstOrDefault(f => f.Id == id) is { } f ? $"{f.Registration} · {Career.ProfileName(f.ProfileId)} ({f.Location})" : "";
-
-    private string ClientLabel(string? id) => id switch
-    {
-        null => "",
-        MarketFilter.NoClient => T("Jobs without a client"),
-        _ => Career.Client(id)?.Name ?? id
-    };
 
     private string TypeName(string id) =>
         MissionTypes.FirstOrDefault(t => t.Id == id) is { } t ? MissionTexts.TypeOption(t, Reputation) : id;

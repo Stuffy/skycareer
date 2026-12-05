@@ -19,6 +19,9 @@ All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://
   be filtered to network routes.
 
 ### Changed
+- **Tidier job search:** click the "Job search" title to collapse the panel; its header shows every active criterion
+  as a chip that removes it with one click. The fields are grouped and take about half the height, and the list-only
+  filters (story, packages, demand bonus, network routes, client) moved to the header of the offers list.
 - Market offers for aircraft that are away from their hub change, since their hub is now picked more often as a
   destination.
 

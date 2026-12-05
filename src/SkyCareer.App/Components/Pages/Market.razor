@@ -90,6 +90,10 @@
                     @LegText(c, leg)
                 </MudChip>
             }
+            @if (c.RouteId is not null)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary" Icon="@Icons.Material.Filled.Hub">@T("Network route")</MudChip>
+            }
             @if (DemandEvents.Label(c.DemandEvent) is { } demandLabel)
             {
                 <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" Icon="@Icons.Material.Filled.TrendingUp">@demandLabel</MudChip>
@@ -413,6 +417,10 @@
                         <td>@plane?.Registration<br /><MudText Typo="Typo.caption">@(plane is null ? "" : Career.ProfileName(plane.ProfileId))</MudText></td>
                         <td>
                             <span style="color:@ColorFor(t)">●</span> @t.DisplayName
+                            @if (o.RouteId is not null)
+                            {
+                                <br /><MudText Typo="Typo.caption" Inline="true" Color="Color.Primary">@T("Network route")</MudText>
+                            }
                             @if (Career.Client(o.ClientId) is { } offerClient)
                             {
                                 <br /><MudText Typo="Typo.caption" Inline="true" Color="@(o.ChainId is null ? Color.Default : Color.Warning)">
@@ -701,8 +709,9 @@
                 OfferColumn.Expires => o => o.ExpiresAt,
                 _ => o => OfferValue(o)
             };
-            // Story jobs of clients stay on top, whatever the sort.
-            var sorted = Filter.SortDescending ? VisibleOffers.OrderBy(o => o.ChainId is null).ThenByDescending(key) : VisibleOffers.OrderBy(o => o.ChainId is null).ThenBy(key);
+            // Story jobs of clients stay on top, then the network's scheduled flights, whatever the sort.
+            var top = VisibleOffers.OrderBy(o => o.ChainId is null).ThenBy(o => o.RouteId is null);
+            var sorted = Filter.SortDescending ? top.ThenByDescending(key) : top.ThenBy(key);
             return sorted;
         }
     }

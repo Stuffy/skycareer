@@ -41,13 +41,35 @@
     </MudGrid>
 
     <MudPaper Class="pa-4 mb-4">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
+            <MudText Typo="Typo.h6">@T("Home hub")</MudText>
+            <MudSelect T="string" Value="HomeHub" ValueChanged="AssignHub" Dense="true" Variant="Variant.Outlined" Disabled="Busy" Style="max-width:260px">
+                @foreach (var h in _hubs)
+                {
+                    <MudSelectItem Value="h.Hub.Ident">@(h.Hub.IsMain ? F("{0} {1} (main hub)", h.Hub.Ident, h.Airport.Name) : $"{h.Hub.Ident} {h.Airport.Name}")</MudSelectItem>
+                }
+            </MudSelect>
+            <MudText Typo="Typo.body2">
+                @if (!f.Location.Equals(HomeHub, StringComparison.OrdinalIgnoreCase))
+                {
+                    @F("Away from its hub: jobs back to {0} come up more often.", HomeHub)
+                }
+                else
+                {
+                    @T("At its hub: cheaper handling, fuel and maintenance.")
+                }
+            </MudText>
+        </MudStack>
+    </MudPaper>
+
+    <MudPaper Class="pa-4 mb-4">
         <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
             <MudText Typo="Typo.h6">@T("Components")</MudText>
             <MudSpacer />
             @if (!rented && FleetEconomics.RepairCost(p, f) > 0)
             {
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || flying)" OnClick="RepairAll">
-                    @F("Full repair ({0} · 1 day)", Eur(FleetEconomics.RepairCost(p, f)))
+                    @F("Full repair ({0} · {1})", Eur(HubCost(FleetEconomics.RepairCost(p, f))), FleetTexts.Downtime(HubDowntime(TimeSpan.FromDays(1))))
                 </MudButton>
             }
         </MudStack>
@@ -65,7 +87,7 @@
                 @foreach (var group in GroupsOf(parts))
                 {
                     var ids = group.Components.Where(c => c.Level < 1).Select(c => c.Component.Id).ToList();
-                    var groupCost = FleetEconomics.ComponentRepairCost(p, parts, ids);
+                    var groupCost = HubCost(FleetEconomics.ComponentRepairCost(p, parts, ids));
                     <MudExpansionPanel>
                         <TitleContent>
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Style="width:100%">
@@ -78,7 +100,7 @@
                                     @* Own span so the click doesn't also toggle the panel. *@
                                     <span @onclick:stopPropagation="true">
                                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || flying)" OnClick="() => RepairParts(ids, group.Name)">
-                                            @F("Repair group ({0} · {1})", Eur(groupCost), FleetTexts.Downtime(WearComponents.RepairDowntime(group.Components[0].Component.GroupKey)))
+                                            @F("Repair group ({0} · {1})", Eur(groupCost), FleetTexts.Downtime(HubDowntime(WearComponents.RepairDowntime(group.Components[0].Component.GroupKey))))
                                         </MudButton>
                                     </span>
                                 }
@@ -89,7 +111,7 @@
                                 <tbody>
                                     @foreach (var (component, level) in group.Components)
                                     {
-                                        var cost = FleetEconomics.ComponentRepairCost(p, parts, [component.Id]);
+                                        var cost = HubCost(FleetEconomics.ComponentRepairCost(p, parts, [component.Id]));
                                         <tr>
                                             <td>@component.Name</td>
                                             <td style="width:220px"><MudProgressLinear Value="@(level * 100)" Color="@LevelColor(level)" /></td>
@@ -245,6 +267,8 @@ else if (_missing)
             _details = await Career.GetAircraftDetailsAsync(Id);
             _profile = Career.Profile(_details.Aircraft.ProfileId);
             _location = await Career.FindAirportAsync(_details.Aircraft.Location);
+            _career = career;
+            _hubs = await Career.GetHubsAsync();
             _missing = false;
         }
         catch (CareerException)
@@ -256,11 +280,21 @@ else if (_missing)
     }
 
     private Airport? _location;
+    private Career? _career;
+    private List<HubOverview> _hubs = [];
+
+    /// <summary>The aircraft stands at one of the career's hubs: its own hangar repairs cheaper and faster.</summary>
+    private bool AtHub => _details is { } d && _hubs.Any(h => h.Hub.Ident.Equals(d.Aircraft.Location, StringComparison.OrdinalIgnoreCase));
+    private decimal HubCost(decimal cost) => HubEconomics.MaintenanceCost(cost, AtHub);
+    private TimeSpan HubDowntime(TimeSpan downtime) => HubEconomics.MaintenanceDowntime(downtime, AtHub);
+    private string HomeHub => _career is { } c && _details is { } d ? CareerService.HubOf(c, d.Aircraft) : "";
+
+    private Task AssignHub(string ident) => Run(() => Career.AssignAircraftHubAsync(Id, ident), F("{0} is now based at {1}.", _details!.Aircraft.Registration, ident));
 
     private IEnumerable<(string Label, string Value, bool Bad)> Overview(FleetAircraft f, AircraftProfile p)
     {
         yield return (T("Status"), FleetTexts.Ownership(f.Ownership), false);
-        yield return (T("Location"), f.Location, false);
+        yield return (T("Location"), AtHub ? F("{0} (hub)", f.Location) : f.Location, false);
         yield return (T("Hours / cycles"), $"{f.AirframeHours:N1} h / {f.Cycles}", false);
         if (f.BuiltAt is { } built) yield return (T("Built"), built.Year.ToString(), false);
         yield return (T("Fuel on board"), FleetTexts.Fuel(f, p), false);
@@ -293,7 +327,7 @@ else if (_missing)
     private Task RepairParts(IReadOnlyCollection<int> ids, string what) =>
         Run(() => Career.RepairComponentsAsync(Id, ids), F("{0} is being repaired.", what));
 
-    private Task RepairAll() => Run(() => Career.RepairAsync(Id), F("{0} is being repaired (1 day).", _details!.Aircraft.Registration));
+    private Task RepairAll() => Run(() => Career.RepairAsync(Id), F("{0} is being repaired.", _details!.Aircraft.Registration));
 
     private async Task PayOffLoan()
     {

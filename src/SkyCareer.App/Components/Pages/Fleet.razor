@@ -31,7 +31,13 @@
                             @FleetTexts.Ownership(f.Ownership)
                             @if (!f.IsAvailable(_gameTime)) { <br /><span class="bad">@F("{0} until {1:dd.MM. HH:mm}", f.UnavailableReason ?? T("Maintenance"), f.UnavailableUntil)</span> }
                         </td>
-                        <td>@f.Location</td>
+                        <td>
+                            @f.Location
+                            @if (_career is { } c && CareerService.HubOf(c, f) is var hub && !hub.Equals(f.Location, StringComparison.OrdinalIgnoreCase))
+                            {
+                                <br /><MudText Typo="Typo.caption">@F("Hub {0}", hub)</MudText>
+                            }
+                        </td>
                         <td>@f.AirframeHours.ToString("N1") h / @f.Cycles</td>
                         <td>@FleetTexts.Fuel(f, p)</td>
                         <td class="@(f.Condition < 70 ? "bad" : "")" style="white-space:nowrap">
@@ -50,7 +56,7 @@
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Busy" OnClick="() => StartRelocation(f)">@T("Change location")</MudButton>
                             @if (f.EffectiveCondition < 99.5 && f.Ownership != Ownership.Rented)
                             {
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Busy" OnClick="() => Repair(f)">@F("Repair ({0})", Eur(FleetEconomics.RepairCost(p, f)))</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="Busy" OnClick="() => Repair(f)">@F("Repair ({0})", Eur(HubEconomics.MaintenanceCost(FleetEconomics.RepairCost(p, f), _hubIdents.Contains(f.Location))))</MudButton>
                             }
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="Busy" OnClick="() => DisposeAircraft(f)">@FleetTexts.DisposeAction(f.Ownership)</MudButton>
                         </td>
@@ -179,12 +185,16 @@
     [SupplyParameterFromQuery(Name = "relocate")] public Guid? RelocateId { get; set; }
     private bool _relocateHandled;
     private DateTime _gameTime;
+    private Career? _career;
+    private IReadOnlySet<string> _hubIdents = new HashSet<string>();
     private decimal _cash;
     private IReadOnlyList<UsedListing> _used = [];
 
     protected override async Task LoadAsync()
     {
         var career = await Career.GetCareerAsync();
+        _career = career;
+        _hubIdents = await Career.GetHubIdentsAsync();
         _gameTime = career.GameTime;
         _cash = career.Cash;
         _fleet = await Career.GetFleetAsync();
@@ -241,7 +251,7 @@
     }
 
     private async Task Announce(FleetAircraft a, AircraftProfile p, DeliveryMode mode) =>
-        Snackbar.Add(mode == DeliveryMode.PickUp && a.Location != (await Career.GetCareerAsync()).HomeBase
+        Snackbar.Add(mode == DeliveryMode.PickUp && a.Location != _career?.HomeBase
                 ? F("{0} ({1}) waits at {2} – the delivery job is on the job market page.", a.Registration, p.Name, a.Location)
                 : a.IsAvailable(_gameTime) ? F("{0} ({1}) is ready at {2}.", a.Registration, p.Name, a.Location)
                 : F("{0} ({1}) is being delivered to {2}.", a.Registration, p.Name, a.Location),
@@ -286,7 +296,7 @@
         _relocating = null;
     });
 
-    private Task Repair(FleetAircraft f) => Run(() => Career.RepairAsync(f.Id), F("{0} is being repaired (1 day).", f.Registration));
+    private Task Repair(FleetAircraft f) => Run(() => Career.RepairAsync(f.Id), F("{0} is being repaired.", f.Registration));
 
     private async Task DisposeAircraft(FleetAircraft f)
     {

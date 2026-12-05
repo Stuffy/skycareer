@@ -61,6 +61,7 @@ public static class FleetTexts
         LedgerCategory.LoanDrawdown => L.T("Loans taken"),
         LedgerCategory.LoanRepayment => L.T("Loan repayments"),
         LedgerCategory.Interest => L.T("Interest"),
+        LedgerCategory.Station => L.T("Stations and routes"),
         _ => c.ToString()
     };
 

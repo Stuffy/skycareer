@@ -25,6 +25,8 @@ public sealed record SettlementInput(
 {
     /// <summary>A client's story step: its bonus share on the payout and its title.</summary>
     public (decimal Share, string Title)? StoryBonus { get; init; }
+    /// <summary>The career's hubs (cheaper fuel and handling there) and the aircraft's station fee.</summary>
+    public HubTerms Hubs { get; init; } = HubTerms.None;
 }
 
 public sealed record SettlementResult(
@@ -280,7 +282,7 @@ public static class FlightSettlement
             notes.Add(L.T("Time acceleration used (noted only, no deduction)."));
 
         // Variable costs are always due: the flight happened, whatever the outcome.
-        var fuelPrice = CostModel.FuelPricePerKg(t, i.Profile.FuelType, i.Origin, i.DepartureGameTime);
+        var fuelPrice = i.Hubs.FuelPrice(i.Origin, CostModel.FuelPricePerKg(t, i.Profile.FuelType, i.Origin, i.DepartureGameTime));
         if (!i.ExternalGroundCosts && i.FuelUpliftKg is { } uplift)
             AddCost(lines, LedgerCategory.Fuel, fuelPrice * (decimal)uplift, L.F("Fuel uplift {0:N0} kg at €{1:0.000}/kg", uplift, fuelPrice));
         else if (!i.ExternalGroundCosts)
@@ -289,7 +291,8 @@ public static class FlightSettlement
             AddCost(lines, LedgerCategory.LandingFee, CostModel.LandingFee(t, i.Profile, landedAt), L.F("Landing fee {0}", landedAt.Ident));
         if (!i.ExternalGroundCosts)
             AddCost(lines, LedgerCategory.Handling,
-                CostModel.Handling(t, i.Origin, c.TotalPassengers, c.CargoKg + c.BaggageKg) + CostModel.Handling(t, landedAt, c.TotalPassengers, c.CargoKg + c.BaggageKg),
+                i.Hubs.Handling(i.Origin, CostModel.Handling(t, i.Origin, c.TotalPassengers, c.CargoKg + c.BaggageKg))
+                + i.Hubs.Handling(landedAt, CostModel.Handling(t, landedAt, c.TotalPassengers, c.CargoKg + c.BaggageKg)),
                 L.F("Handling {0} / {1}", i.Origin.Ident, landedAt.Ident));
         AddCost(lines, LedgerCategory.Navigation, CostModel.Navigation(t, i.Profile, r.DistanceFlownNm, i.Type.FlightRules != FlightRulesRequirement.Vfr),
             L.T("Route charges"));
@@ -303,7 +306,7 @@ public static class FlightSettlement
             AddCost(lines, LedgerCategory.Rent, i.Aircraft.RentPerBlockHour * (decimal)Math.Max(1, blockHours), L.F("Rent {0:0.0} h", Math.Max(1, blockHours)));
         else
             AddCost(lines, LedgerCategory.Maintenance, CostModel.Maintenance(t, i.Profile, airHours, i.Aircraft.EffectiveCondition), L.F("Maintenance reserve {0:0.0} FH", airHours));
-        foreach (var fixedCost in FleetEconomics.FixedCostLines(i.Profile, i.Aircraft, blockHours))
+        foreach (var fixedCost in FleetEconomics.FixedCostLines(i.Profile, i.Aircraft, blockHours, i.Hubs.StationFeePerBlockHour))
             AddCost(lines, fixedCost.Category, fixedCost.Amount, fixedCost.Description);
 
         double conditionLoss = outcome == FlightOutcome.Crashed ? 60 : FleetEconomics.ConditionLoss(airHours, r.TouchdownFpm, r.MaxGForce);

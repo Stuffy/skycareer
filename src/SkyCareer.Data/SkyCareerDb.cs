@@ -17,6 +17,8 @@ public sealed class SkyCareerDb(DbContextOptions<SkyCareerDb> options) : DbConte
     public DbSet<LedgerEntry> Ledger => Set<LedgerEntry>();
     public DbSet<GsxReceiptRecord> GsxReceipts => Set<GsxReceiptRecord>();
     public DbSet<ClientStanding> ClientStandings => Set<ClientStanding>();
+    public DbSet<Hub> Hubs => Set<Hub>();
+    public DbSet<NetworkRoute> Routes => Set<NetworkRoute>();
     public DbSet<AirportRow> Airports => Set<AirportRow>();
     public DbSet<AirportFacilityCacheRow> AirportFacilities => Set<AirportFacilityCacheRow>();
 
@@ -42,6 +44,7 @@ public sealed class SkyCareerDb(DbContextOptions<SkyCareerDb> options) : DbConte
         {
             e.HasIndex(x => x.CareerId);
             e.HasIndex(x => new { x.CareerId, x.Registration }).IsUnique();
+            e.Property(x => x.HubIdent).HasMaxLength(16);
             e.HasOne<Career>().WithMany().HasForeignKey(x => x.CareerId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -79,6 +82,22 @@ public sealed class SkyCareerDb(DbContextOptions<SkyCareerDb> options) : DbConte
             e.HasIndex(x => new { x.CareerId, x.ClientId }).IsUnique();
             e.Property(x => x.ClientId).HasMaxLength(64);
             e.Property(x => x.ChainId).HasMaxLength(64);
+            e.HasOne<Career>().WithMany().HasForeignKey(x => x.CareerId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        m.Entity<Hub>(e =>
+        {
+            e.HasIndex(x => new { x.CareerId, x.Ident }).IsUnique();
+            e.Property(x => x.Ident).HasMaxLength(16);
+            e.HasOne<Career>().WithMany().HasForeignKey(x => x.CareerId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        m.Entity<NetworkRoute>(e =>
+        {
+            e.HasIndex(x => new { x.CareerId, x.HubIdent, x.Destination }).IsUnique();
+            e.Property(x => x.HubIdent).HasMaxLength(16);
+            e.Property(x => x.Destination).HasMaxLength(16);
+            e.Property(x => x.MissionTypeId).HasMaxLength(64);
             e.HasOne<Career>().WithMany().HasForeignKey(x => x.CareerId).OnDelete(DeleteBehavior.Cascade);
         });
 

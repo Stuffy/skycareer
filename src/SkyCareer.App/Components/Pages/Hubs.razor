@@ -1,0 +1,202 @@
+@page "/hubs"
+@inherits CareerPageBase
+@inject IDialogService Dialogs
+@using SkyCareer.Missions.Routes
+
+<MudText Typo="Typo.h5" Class="mb-1">@T("Hubs")</MudText>
+<MudText Typo="Typo.body2" Class="mb-4">
+    @F("Hubs are your stations. At any of your hubs handling is {0:P0} cheaper, fuel {1:P0} (contract price), and checks and repairs cost {2:P0} less and take half the time.",
+        1 - HubEconomics.HandlingFactor, 1 - HubEconomics.FuelFactor, 1 - HubEconomics.MaintenanceCostFactor)
+    @T("Every aircraft based at a hub pays a station fee per block hour. Aircraft away from their hub get more jobs back there.")
+    @T("Routes from a hub put a scheduled round trip on the market for every aircraft at the hub that can fly it. Punctual flights build up demand: fuller cabins and better fares. An unserved route slowly gets quieter.")
+</MudText>
+
+<MudPaper Class="pa-4 mb-4" Style="max-width:900px">
+    <MudText Typo="Typo.h6" Class="mb-2">@T("Open a hub")</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+        <MudTextField @bind-Value="_newIdent" Label="@T("Airport (ICAO)")" Variant="Variant.Outlined" MaxLength="8" Immediate="true"
+                      OnKeyUp="@(e => e.Key == "Enter" ? Quote() : Task.CompletedTask)" Style="max-width:200px" />
+        <MudButton Variant="Variant.Outlined" Disabled="@(Busy || string.IsNullOrWhiteSpace(_newIdent))" OnClick="Quote">@T("Check")</MudButton>
+        @if (_quote is { } q)
+        {
+            <MudText Typo="Typo.body2">
+                @q.Airport.Ident @q.Airport.Name · @MarketFilterPanel.SizeText(q.Airport.Size) ·
+                @F("opening {0} · station fee {1}–{2}/BH per aircraft", Eur(q.Cost),
+                    Eur(HubEconomics.StationFeePerBlockHour(q.Airport.Size, 1_000)), Eur(HubEconomics.StationFeePerBlockHour(q.Airport.Size, 100_000)))
+            </MudText>
+            <MudSpacer />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="Busy" OnClick="Open">@T("Open hub")</MudButton>
+        }
+    </MudStack>
+</MudPaper>
+
+<MudGrid>
+    @foreach (var h in _hubs)
+    {
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4" Style="height:100%">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2">
+                    <MudIcon Icon="@Icons.Material.Filled.Hub" Color="@(h.Hub.IsMain ? Color.Primary : Color.Default)" />
+                    <div style="flex:1">
+                        <MudText Typo="Typo.h6">@h.Hub.Ident · @h.Airport.Name</MudText>
+                        <MudText Typo="Typo.caption">@MarketFilterPanel.SizeText(h.Airport.Size) · @F("opened {0:d}", h.Hub.OpenedAt)</MudText>
+                    </div>
+                    @if (h.Hub.IsMain)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary">@T("Main hub")</MudChip>
+                    }
+                    else
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="Busy" OnClick="() => MakeMain(h)">@T("Make main hub")</MudButton>
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Disabled="Busy" OnClick="() => Close(h)" aria-label="@T("Close hub")" />
+                    }
+                </MudStack>
+
+                @if (h.Aircraft.Count == 0)
+                {
+                    <MudText Typo="Typo.body2">@T("No aircraft based here.")</MudText>
+                }
+                else
+                {
+                    <MudSimpleTable Dense="true">
+                        <thead><tr><th>@T("Registration")</th><th>@T("Type")</th><th>@T("Location")</th><th>@T("Station fee/BH")</th></tr></thead>
+                        <tbody>
+                            @foreach (var a in h.Aircraft)
+                            {
+                                var p = Career.Profile(a.ProfileId);
+                                <tr>
+                                    <td><MudLink Href="@($"fleet/{a.Id}")">@a.Registration</MudLink></td>
+                                    <td>@p.Name</td>
+                                    <td class="@(a.Location.Equals(h.Hub.Ident, StringComparison.OrdinalIgnoreCase) ? "" : "warn")">@a.Location</td>
+                                    <td>@(a.Ownership == Ownership.Rented ? "–" : Eur(HubEconomics.StationFeePerBlockHour(h.Airport.Size, p)))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+
+                <MudText Typo="Typo.subtitle1" Class="mt-4 mb-1">@F("Routes ({0} of {1})", h.Routes, h.MaxRoutes)</MudText>
+                @foreach (var r in _routes.Where(r => r.Route.HubIdent == h.Hub.Ident))
+                {
+                    <MudPaper Outlined="true" Class="pa-2 mb-1">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                            <div style="flex:1">
+                                <MudText Typo="Typo.body1"><b>@h.Hub.Ident ⇄ @r.Destination.Ident</b> @r.Destination.Name</MudText>
+                                <MudText Typo="Typo.caption">
+                                    @(r.Type?.DisplayName ?? r.Route.MissionTypeId) · @r.DistanceNm.ToString("N0") nm ·
+                                    @F("{0} flights · on time {1} · result {2}", r.Route.Flights, r.OnTimeShare is { } p ? p.ToString("P0") : "–", Eur(r.Revenue - r.Costs))
+                                </MudText>
+                                <MudProgressLinear Value="@(r.Demand * 100)" Color="@DemandColor(r.Demand)" Rounded="true" Class="mt-1" />
+                                <MudText Typo="Typo.caption">@F("Demand {0:P0} · cabin about {1:P0} full · fares {2:+0%;-0%;±0%}", r.Demand, RouteDemand.LoadFactor(r.Demand), (double)RouteDemand.PayFactor(r.Demand) - 1)</MudText>
+                            </div>
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" Disabled="Busy" OnClick="() => CloseRoute(r)" aria-label="@T("Close route")" />
+                        </MudStack>
+                    </MudPaper>
+                }
+                @if (h.Routes < h.MaxRoutes)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2">
+                        <MudTextField T="string" Value="@RouteInput(h)" ValueChanged="@(v => _routeInput[h.Hub.Ident] = v)" Label="@T("Destination (ICAO)")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="8" Immediate="true" Style="max-width:180px" />
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Disabled="@(Busy || string.IsNullOrWhiteSpace(RouteInput(h)))" OnClick="() => QuoteRoute(h)">@T("Check")</MudButton>
+                    </MudStack>
+                    @if (_routeQuote is { } q && q.Hub.Ident == h.Hub.Ident)
+                    {
+                        <MudPaper Outlined="true" Class="pa-2 mt-2">
+                            <MudText Typo="Typo.body2">
+                                <b>@q.Hub.Ident ⇄ @q.Destination.Ident</b> @q.Destination.Name · @q.DistanceNm.ToString("N0") nm · @F("opening {0}", Eur(q.Cost))
+                            </MudText>
+                            <MudText Typo="Typo.caption" Class="d-block">
+                                @(q.Aircraft.Count == 0 ? T("No aircraft of your fleet can fly this route yet.") : F("Can be flown by: {0}", string.Join(", ", q.Aircraft.Select(a => a.Registration))))
+                            </MudText>
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-1">
+                                <MudSelect T="string" @bind-Value="_routeType" Label="@T("Flown as")" Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:280px">
+                                    @foreach (var t in q.Types)
+                                    {
+                                        <MudSelectItem Value="t.Id">@t.DisplayName</MudSelectItem>
+                                    }
+                                </MudSelect>
+                                <MudSpacer />
+                                <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" Disabled="@(Busy || _routeType is null)" OnClick="OpenRoute">@T("Open route")</MudButton>
+                            </MudStack>
+                        </MudPaper>
+                    }
+                }
+            </MudPaper>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    private List<HubOverview> _hubs = [];
+    private List<RouteOverview> _routes = [];
+    private readonly Dictionary<string, string> _routeInput = [];
+    private RouteQuote? _routeQuote;
+    private string? _routeType;
+    private string _newIdent = "";
+    private (Airport Airport, decimal Cost)? _quote;
+
+
+    protected override async Task LoadAsync()
+    {
+        _hubs = await Career.GetHubsAsync();
+        _routes = await Career.GetRoutesAsync();
+    }
+
+    private string RouteInput(HubOverview h) => _routeInput.GetValueOrDefault(h.Hub.Ident, "");
+
+    private Task QuoteRoute(HubOverview h) => Run(async () =>
+    {
+        _routeQuote = null;
+        var quote = await Career.QuoteRouteAsync(h.Hub.Ident, RouteInput(h));
+        _routeType = quote.Types.FirstOrDefault(t => quote.Aircraft.Any(a => RequirementEvaluator.Evaluate(t, Career.Profile(a.ProfileId)).Eligible))?.Id
+                     ?? quote.Types[0].Id;
+        _routeQuote = quote;
+    });
+
+    private async Task OpenRoute()
+    {
+        if (_routeQuote is not { } q || _routeType is not { } type) return;
+        if (await Dialogs.ShowMessageBoxAsync(T("Open route"), F("Open the route {0}–{1} for {2}?", q.Hub.Ident, q.Destination.Ident, Eur(q.Cost)),
+                yesText: T("Open route"), cancelText: T("Cancel")) != true) return;
+        await Run(async () =>
+        {
+            await Career.OpenRouteAsync(q.Hub.Ident, q.Destination.Ident, type);
+            _routeQuote = null;
+            _routeInput.Remove(q.Hub.Ident);
+        }, F("Route {0}–{1} opened. Search the job market at {0} for its flights.", q.Hub.Ident, q.Destination.Ident));
+    }
+
+    private async Task CloseRoute(RouteOverview r)
+    {
+        if (await Dialogs.ShowMessageBoxAsync(T("Close route"), F("Close the route {0}–{1}? Its open offers go; accepted jobs are still flown. The opening fee is not refunded.", r.Route.HubIdent, r.Route.Destination),
+                yesText: T("Close route"), cancelText: T("Cancel")) != true) return;
+        await Run(() => Career.CloseRouteAsync(r.Route.Id), F("Route {0}–{1} closed.", r.Route.HubIdent, r.Route.Destination));
+    }
+
+    private static Color DemandColor(double demand) => demand >= 0.7 ? Color.Success : demand >= 0.4 ? Color.Info : Color.Warning;
+
+    private Task Quote() => Run(async () => _quote = await Career.QuoteHubAsync(_newIdent));
+
+    private async Task Open()
+    {
+        if (_quote is not { } q) return;
+        if (await Dialogs.ShowMessageBoxAsync(T("Open hub"), F("Open a hub at {0} {1} for {2}?", q.Airport.Ident, q.Airport.Name, Eur(q.Cost)),
+                yesText: T("Open hub"), cancelText: T("Cancel")) != true) return;
+        await Run(async () =>
+        {
+            await Career.OpenHubAsync(q.Airport.Ident);
+            _quote = null;
+            _newIdent = "";
+        }, F("Hub {0} opened.", q.Airport.Ident));
+    }
+
+    private Task MakeMain(HubOverview h) => Run(() => Career.SetMainHubAsync(h.Hub.Ident), F("{0} is now the main hub.", h.Hub.Ident));
+
+    private async Task Close(HubOverview h)
+    {
+        if (await Dialogs.ShowMessageBoxAsync(T("Close hub"), F("Close the hub at {0}? Its aircraft are based at the main hub from then on and its routes are closed; the opening fee is not refunded.", h.Hub.Ident),
+                yesText: T("Close hub"), cancelText: T("Cancel")) != true) return;
+        await Run(() => Career.CloseHubAsync(h.Hub.Ident), F("Hub {0} closed.", h.Hub.Ident));
+    }
+}

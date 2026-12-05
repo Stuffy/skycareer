@@ -88,6 +88,7 @@
                     <MudCheckBox T="bool" @bind-Value="Filter.StoryOnly" @bind-Value:after="Changed" Label="@T("Story jobs only")" Dense="true" />
                     <MudCheckBox T="bool" @bind-Value="Filter.PackagesOnly" @bind-Value:after="Changed" Label="@T("Packages only (return, multi-stop)")" Dense="true" />
                     <MudCheckBox T="bool" @bind-Value="Filter.DemandOnly" @bind-Value:after="Changed" Label="@T("Demand bonus only")" Dense="true" />
+                    <MudCheckBox T="bool" @bind-Value="Filter.RouteOnly" @bind-Value:after="Changed" Label="@T("Network routes only")" Dense="true" />
                     <MudText Typo="Typo.caption">@T("These filter the list only, not the job search.")</MudText>
                 </MudStack>
             </MudItem>

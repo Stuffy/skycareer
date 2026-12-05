@@ -124,6 +124,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             FixedCostsBookedThrough = new DateTime(start.Year, start.Month, 1, 0, 0, 0, DateTimeKind.Utc)
         };
         db.Careers.Add(career);
+        db.Hubs.Add(new Hub { CareerId = career.Id, Ident = home.Ident, OpenedAt = start, IsMain = true });
         Book(db, career, LedgerCategory.StartingCapital, CareerPaces.StartingCash(pace), L.T("Starting capital"));
         await db.SaveChangesAsync();
         ActiveCareerId = career.Id;
@@ -149,10 +150,10 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
     public static string CallsignOf(Career career, MissionContract contract) => AirlineCodes.Callsign(AirlineIcaoOf(career), FlightNumberOf(contract));
 
     /// <summary>
-    /// Changes the airline profile. Empty ICAO or telephony = derived from the name. A new home base only applies to
-    /// aircraft acquired from now on.
+    /// Changes the airline profile. Empty ICAO or telephony = derived from the name. A new home base must be one of the
+    /// career's hubs: it becomes the main hub (<see cref="SetMainHubAsync(string)"/>); null keeps the current one.
     /// </summary>
-    public async Task UpdateAirlineAsync(string airlineName, string? icao, string? telephony, string pilotName, string homeBase)
+    public async Task UpdateAirlineAsync(string airlineName, string? icao, string? telephony, string pilotName, string? homeBase = null)
     {
         if (string.IsNullOrWhiteSpace(airlineName)) throw new CareerException(L.T("Please enter an airline name."));
         if (string.IsNullOrWhiteSpace(pilotName)) throw new CareerException(L.T("Please enter a pilot name."));
@@ -165,13 +166,12 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
 
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
-        var home = await db.Airports.FindAsync(homeBase.Trim().ToUpperInvariant())
-                   ?? throw new CareerException(L.F("Airport {0} not found. Has the airport data been imported?", homeBase));
+        if (!string.IsNullOrWhiteSpace(homeBase) && !homeBase.Trim().Equals(career.HomeBase, StringComparison.OrdinalIgnoreCase))
+            await SetMainHubAsync(db, career, homeBase);
         career.AirlineName = airlineName.Trim();
         career.AirlineIcao = icao;
         career.AirlineTelephony = telephony;
         career.Name = pilotName.Trim();
-        career.HomeBase = home.Ident;
         await db.SaveChangesAsync();
         Changed?.Invoke();
     }
@@ -431,7 +431,8 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         var aircraft = await RequireAircraft(db, aircraftId);
         await RequireRepairableAsync(db, aircraft);
         var profile = Profile(aircraft.ProfileId);
-        var cost = FleetEconomics.RepairCost(profile, aircraft);
+        bool atHub = (await HubIdentsAsync(db, career)).Contains(aircraft.Location);
+        var cost = HubEconomics.MaintenanceCost(FleetEconomics.RepairCost(profile, aircraft), atHub);
         if (cost <= 0) return;
         if (career.Cash < cost) throw new CareerException(L.F("Not enough money for the repair ({0}).", L.Eur(cost)));
 
@@ -440,7 +441,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             L.F("Repair {0} ({1:N0}% → 100%{2})", aircraft.Registration, aircraft.Condition, worn.Count > 0 ? "; " + string.Join(", ", worn) : ""), aircraft.Id);
         aircraft.Condition = 100;
         RestoreComponents(aircraft, 1);
-        SetDowntime(aircraft, career.GameTime + TimeSpan.FromDays(1), L.T("Repair"));
+        SetDowntime(aircraft, career.GameTime + HubEconomics.MaintenanceDowntime(TimeSpan.FromDays(1), atHub), L.T("Repair"));
         await db.SaveChangesAsync();
         Changed?.Invoke();
     }
@@ -459,7 +460,8 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         var worn = componentIds.Distinct().Where(id => wear.Levels.TryGetValue(id, out var l) && l < 1)
             .Select(id => (Component: WearComponents.All[id], Level: wear.Levels[id])).ToList();
         if (worn.Count == 0) throw new CareerException(L.T("These components are not worn."));
-        var cost = FleetEconomics.ComponentRepairCost(Profile(aircraft.ProfileId), wear, worn.Select(w => w.Component.Id));
+        bool atHub = (await HubIdentsAsync(db, career)).Contains(aircraft.Location);
+        var cost = HubEconomics.MaintenanceCost(FleetEconomics.ComponentRepairCost(Profile(aircraft.ProfileId), wear, worn.Select(w => w.Component.Id)), atHub);
         if (career.Cash < cost) throw new CareerException(L.F("Not enough money for the repair ({0}).", L.Eur(cost)));
 
         string what = worn.Count == 1 ? worn[0].Component.Name
@@ -468,7 +470,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         Book(db, career, LedgerCategory.Repair, -cost,
             L.F("Repair {0}: {1} → 100%", aircraft.Registration, string.Join(", ", worn.Select(w => $"{w.Component.Name} {w.Level:P0}"))), aircraft.Id);
         aircraft.ComponentWear = wear.RepairComponents(worn.Select(w => w.Component.Id)).Serialize();
-        var downtime = worn.Select(w => WearComponents.RepairDowntime(w.Component.GroupKey)).Max();
+        var downtime = HubEconomics.MaintenanceDowntime(worn.Select(w => WearComponents.RepairDowntime(w.Component.GroupKey)).Max(), atHub);
         SetDowntime(aircraft, career.GameTime + downtime, L.F("Repair {0}", what));
         await db.SaveChangesAsync();
         Changed?.Invoke();
@@ -496,7 +498,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
         var (aircraft, profile, from, to) = await CheckRelocationAsync(db, career, aircraftId, destination);
-        return CostModel.Ferry(new EconomyTables(), profile, aircraft, from, to, career.GameTime);
+        return CostModel.Ferry(new EconomyTables(), profile, aircraft, from, to, career.GameTime, await HubTermsAsync(db, career, aircraft, profile));
     }
 
     /// <summary>
@@ -513,7 +515,8 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         FerryEstimate? ferry = null;
         if (ferryFlight)
         {
-            ferry = CostModel.Ferry(new EconomyTables(), profile, aircraft, from, to, career.GameTime);
+            var hubs = await HubTermsAsync(db, career, aircraft, profile);
+            ferry = CostModel.Ferry(new EconomyTables(), profile, aircraft, from, to, career.GameTime, hubs);
             if (career.Cash < ferry.Total) throw new CareerException(L.F("Not enough money for the ferry flight ({0}).", L.Eur(ferry.Total)));
             foreach (var line in ferry.Costs) Book(db, career, line.Category, -line.Amount, line.Description, aircraft.Id);
             RepayLoanForHours(db, career, aircraft, profile, ferry.BlockHours);
@@ -523,7 +526,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             aircraft.Condition = Math.Max(0, aircraft.Condition - FleetEconomics.ConditionLoss(ferry.AirHours, 0, 1));
             aircraft.UnavailableUntil = career.GameTime + TimeSpan.FromHours(ferry.BlockHours);
             aircraft.UnavailableReason = L.F("Ferry flight to {0}", to.Ident);
-            PerformDueCheck(db, career, aircraft, profile);
+            PerformDueCheck(db, career, aircraft, profile, hubs.IsHub(to));
         }
         aircraft.Location = to.Ident;
         await DropOffersAwayFromAsync(db, aircraft);
@@ -623,11 +626,13 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             var recent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             // Open offers per destination and type from here, so no destination collects dozens of jobs.
             var perDestination = offers
-                .Where(o => o.AircraftId == aircraft.Id && o.Origin == aircraft.Location && o.Status == ContractStatus.Offered && !o.IsFollowUpLeg && o.ChainId == null)
+                .Where(o => o.AircraftId == aircraft.Id && o.Origin == aircraft.Location && o.Status == ContractStatus.Offered && !o.IsFollowUpLeg
+                            && o.ChainId == null && o.RouteId == null)
                 .GroupBy(o => (Destination: o.Destination.ToUpperInvariant(), o.MissionTypeId))
                 .ToDictionary(g => g.Key, g => g.Count());
             var served = perDestination.Keys.Select(k => k.Destination).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var perType = new Dictionary<string, (int Offers, int Large, int Capital)>();
+            string homeHub = HubOf(career, aircraft);
             string? stream = rng is null ? MarketStream(career, aircraft, search) : null;
             int first = stream is null ? 0
                 : (await db.Contracts.Where(c => c.CareerId == career.Id && c.MarketStream == stream).MaxAsync(c => c.MarketIndex, ct) ?? -1) + 1;
@@ -647,7 +652,8 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
                     Search = search, RecentDestinations = recent, Masses = masses, VaryBaggage = career.SimBriefDetailedLoad,
                     Reputation = career.Reputation, PayFactor = CareerPaces.PayFactor(career.Pace), Demand = a => DemandEvents.At(demandSeed, career.GameTime, a),
                     DestinationFull = a => perDestination.GetValueOrDefault((a.Ident.ToUpperInvariant(), type.Id)) >= MaxOffersPerDestination,
-                    Unserved = a => !served.Contains(a.Ident)
+                    Unserved = a => !served.Contains(a.Ident),
+                    HomeHub = homeHub.Equals(aircraft.Location, StringComparison.OrdinalIgnoreCase) ? null : homeHub
                 };
                 var generator = generators.Get(type);
                 var offer = (needCapital ? generator.TryGenerate(ctxBase with { RequireCapital = true }) : null)
@@ -673,8 +679,8 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             }
             created += added;
 
-            // Keep the market manageable: drop the oldest untouched offers beyond the cap (a package counts once, story jobs stay).
-            foreach (var old in offers.Where(o => o.AircraftId == aircraft.Id && o.Status == ContractStatus.Offered && !o.IsFollowUpLeg && o.ChainId == null)
+            // Keep the market manageable: drop the oldest untouched offers beyond the cap (a package counts once, story and route jobs stay).
+            foreach (var old in offers.Where(o => o.AircraftId == aircraft.Id && o.Status == ContractStatus.Offered && !o.IsFollowUpLeg && o.ChainId == null && o.RouteId == null)
                          .OrderByDescending(o => o.OfferedAt).Skip(MaxOffersPerAircraft).ToList())
             {
                 foreach (var leg in offers.Where(o => o == old || old.PackageId != null && o.PackageId == old.PackageId).ToList())
@@ -686,6 +692,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         }
 
         if (rng is null) created += await EnsureStoryOffersAsync(db, career, fleet, offers, ilsCache, ct);
+        if (rng is null) created += await EnsureRouteOffersAsync(db, career, fleet, offers, ct);
         await db.SaveChangesAsync(ct);
         if (created > 0) Changed?.Invoke();
         return new MarketSearchResult(created);
@@ -808,11 +815,13 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         double? uplift = career.PersistFuel && aircraft.FuelKg is { } before && result.FuelAtBlockOffKg is { } loaded
             ? Math.Max(0, loaded - before)
             : null;
+        var hubTerms = await HubTermsAsync(db, career, aircraft, profile);
         var s = FlightSettlement.Settle(new SettlementInput(type, c, profile, aircraft, origin, destination, nearest, result,
             departure, new EconomyTables(), ExternalGroundCosts: career.GsxCostsEnabled, FuelUpliftKg: uplift,
             PackageBonus: await PackageBonusAsync(db, c, type), PackageKind: c.Kind)
         {
-            StoryBonus = StoryStepOf(c) is { } story ? (story.Bonus, story.DisplayTitle) : null
+            StoryBonus = StoryStepOf(c) is { } story ? (story.Bonus, story.DisplayTitle) : null,
+            Hubs = hubTerms
         });
         var (clientNote, clientLines) = await SettleClientAsync(db, career, c, s);
         if (clientNote is not null) s = s with { ClientNote = clientNote, Lines = [.. s.Lines, .. clientLines] };
@@ -840,6 +849,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             Revenue = s.Revenue,
             Costs = s.Costs,
             FlightNumber = FlightNumberOf(c),
+            RouteId = c.RouteId,
             Outcome = s.Outcome,
             Notes = string.Join("\n", s.Notes),
             TrackFile = trackFile
@@ -851,6 +861,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         RepayLoanForHours(db, career, aircraft, profile, s.BlockHours, flight.Id);
         await AttachGsxReceiptsAsync(db, c.Id, flight);
         career.Reputation = Math.Clamp(career.Reputation + s.ReputationChange, 0, 100);
+        await RecordRouteFlightAsync(db, c, s.Outcome, s.ArrivalGameTime);
 
         aircraft.Location = s.FinalLocation;
         if (result.FinalFuelKg > 0) aircraft.FuelKg = Math.Round(result.FinalFuelKg, 1);
@@ -862,7 +873,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         // Rentals are maintained by the lessor (like their checks), so only own and leased aircraft keep component wear.
         if (result.SimWearDelta is { IsEmpty: false } wear && aircraft.Ownership != Ownership.Rented)
             aircraft.ComponentWear = aircraft.Components.Wear(wear).Serialize();
-        PerformDueCheck(db, career, aircraft, profile);
+        PerformDueCheck(db, career, aircraft, profile, hubTerms.Idents.Contains(aircraft.Location));
 
         c.Status = s.Outcome is FlightOutcome.Completed or FlightOutcome.Late ? ContractStatus.Completed : ContractStatus.Failed;
 
@@ -947,6 +958,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         var active = activeContractId is { } aid ? await db.Contracts.FirstOrDefaultAsync(c => c.Id == aid && c.CareerId == career.Id) : null;
         var fleet = await db.Fleet.Where(f => f.CareerId == career.Id).ToListAsync();
         var flights = await db.Flights.Where(f => f.CareerId == career.Id).ToListAsync();
+        var hubs = await HubIdentsAsync(db, career);
 
         var booked = new List<GsxReceiptRecord>();
         foreach (var r in fresh)
@@ -986,8 +998,15 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
                 _ => LedgerCategory.Handling
             };
             string description = $"GSX {r.Title} {r.Icao}" + (r.Operator.Length > 0 ? $" ({r.Operator})" : "");
-            var entry = BookAt(db, career, career.GameTime, category, -r.AmountEur, description, aircraftId, flight?.Id);
-            if (flight is not null) flight.Costs += r.AmountEur;
+            // At an own hub the airline's contract rates apply to GSX's bill as well: the discount is credited on it.
+            decimal cost = r.AmountEur;
+            if (hubs.Contains(r.Icao.Trim()) && HubRebate(category, r.AmountEur) is > 0 and var rebate)
+            {
+                cost -= rebate;
+                description += " · " + L.F("hub discount −{0}", L.Eur(rebate));
+            }
+            var entry = BookAt(db, career, career.GameTime, category, -cost, description, aircraftId, flight?.Id);
+            if (flight is not null) flight.Costs += cost;
             var record = new GsxReceiptRecord
             {
                 CareerId = career.Id, ReceiptId = r.ReceiptId, Category = category, Icao = r.Icao, Operator = r.Operator, Title = r.Title,
@@ -1002,6 +1021,17 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         Changed?.Invoke();
         return booked;
     }
+
+    /// <summary>
+    /// The hub discount on a GSX receipt booked at a hub, as in the model's costs: fuel −10 %, handling (incl. buses
+    /// and pushback) −30 %, catering none.
+    /// </summary>
+    private static decimal HubRebate(LedgerCategory category, decimal amount) => category switch
+    {
+        LedgerCategory.Fuel => Math.Round(amount * (1 - HubEconomics.FuelFactor), 2),
+        LedgerCategory.Handling => Math.Round(amount * (1 - HubEconomics.HandlingFactor), 2),
+        _ => 0
+    };
 
     /// <summary>Links receipts booked for a job before it was settled (origin services) to its flight record.</summary>
     private static async Task AttachGsxReceiptsAsync(SkyCareerDb db, Guid contractId, FlightRecord flight)
@@ -1289,14 +1319,16 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         if (aircraft.ComponentWear is not null) aircraft.ComponentWear = aircraft.Components.Restore(amount).Serialize();
     }
 
-    private void PerformDueCheck(SkyCareerDb db, Career career, FleetAircraft aircraft, AircraftProfile profile)
+    /// <summary>The check falls due where the aircraft is; at a hub its own hangar does it cheaper and faster.</summary>
+    private void PerformDueCheck(SkyCareerDb db, Career career, FleetAircraft aircraft, AircraftProfile profile, bool atHub)
     {
         if (aircraft.Ownership == Ownership.Rented || aircraft.HoursSinceCheck < FleetEconomics.CheckIntervalHours(profile)) return;
-        Book(db, career, LedgerCategory.Maintenance, -FleetEconomics.CheckCost(profile), L.F("Scheduled check {0}", aircraft.Registration), aircraft.Id);
+        Book(db, career, LedgerCategory.Maintenance, -HubEconomics.MaintenanceCost(FleetEconomics.CheckCost(profile), atHub),
+            L.F("Scheduled check {0}", aircraft.Registration), aircraft.Id);
         aircraft.HoursSinceCheck = 0;
         aircraft.Condition = Math.Min(100, aircraft.Condition + 15);
         RestoreComponents(aircraft, 0.15);
-        aircraft.UnavailableUntil = career.GameTime + FleetEconomics.CheckDowntime(profile);
+        aircraft.UnavailableUntil = career.GameTime + HubEconomics.MaintenanceDowntime(FleetEconomics.CheckDowntime(profile), atHub);
         aircraft.UnavailableReason = L.T("Scheduled check");
     }
 

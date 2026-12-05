@@ -120,19 +120,20 @@ public static class CostModel
     /// Costs of a ferry flight without passengers, flown by a hired crew (all pilots paid, no cabin crew):
     /// fuel, fees, crew and rent or maintenance reserve. Climb/descent add 0.2 h, taxi 0.3 h of block time.
     /// </summary>
-    public static FerryEstimate Ferry(EconomyTables t, AircraftProfile a, FleetAircraft aircraft, Airport from, Airport to, DateTime gameTime)
+    public static FerryEstimate Ferry(EconomyTables t, AircraftProfile a, FleetAircraft aircraft, Airport from, Airport to, DateTime gameTime, HubTerms? hubs = null)
     {
+        hubs ??= HubTerms.None;
         double distance = from.Position.DistanceNmTo(to.Position);
         double airHours = distance / Math.Max(1, a.CruiseKtas) + 0.2;
         double blockHours = airHours + 0.3;
         double fuelKg = a.FuelBurnKgPerHour * (airHours + 0.1);
-        var price = FuelPricePerKg(t, a.FuelType, from, gameTime);
+        var price = hubs.FuelPrice(from, FuelPricePerKg(t, a.FuelType, from, gameTime));
         string route = $"{from.Ident}→{to.Ident}";
         var lines = new List<CostLine>
         {
             new(LedgerCategory.Fuel, Math.Round(price * (decimal)fuelKg, 2), L.F("Ferry flight {0}: fuel {1:N0} kg", route, fuelKg)),
             new(LedgerCategory.LandingFee, LandingFee(t, a, to), L.F("Ferry flight {0}: landing fee {1}", route, to.Ident)),
-            new(LedgerCategory.Handling, Handling(t, from, 0, 0) + Handling(t, to, 0, 0), L.F("Ferry flight {0}: handling", route)),
+            new(LedgerCategory.Handling, hubs.Handling(from, Handling(t, from, 0, 0)) + hubs.Handling(to, Handling(t, to, 0, 0)), L.F("Ferry flight {0}: handling", route)),
             new(LedgerCategory.Navigation, Navigation(t, a, distance, true), L.F("Ferry flight {0}: ATC charges", route)),
             new(LedgerCategory.Crew, Math.Round(a.Pilots * t.CopilotPerBlockHour * (decimal)blockHours, 2),
                 L.F("Ferry flight {0}: ferry crew", route)),
@@ -142,7 +143,7 @@ public static class CostModel
                 : new(LedgerCategory.Maintenance, Maintenance(t, a, airHours, aircraft.EffectiveCondition),
                     L.F("Ferry flight {0}: maintenance reserve {1:0.0} FH", route, airHours))
         };
-        lines.AddRange(FleetEconomics.FixedCostLines(a, aircraft, blockHours).Select(l => l with { Description = L.F("Ferry flight {0}: {1}", route, l.Description) }));
+        lines.AddRange(FleetEconomics.FixedCostLines(a, aircraft, blockHours, hubs.StationFeePerBlockHour).Select(l => l with { Description = L.F("Ferry flight {0}: {1}", route, l.Description) }));
         return new FerryEstimate(distance, blockHours, airHours, lines.Where(l => l.Amount > 0).ToList());
     }
 }

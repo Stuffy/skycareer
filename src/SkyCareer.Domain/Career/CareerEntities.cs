@@ -33,7 +33,9 @@ public enum LedgerCategory
     /// <summary>Loan principal paid back; not part of the operating result.</summary>
     LoanRepayment,
     /// <summary>Interest on aircraft loans.</summary>
-    Interest
+    Interest,
+    /// <summary>Station fees at hubs, opening hubs and routes.</summary>
+    Station
 }
 
 /// <summary>
@@ -49,6 +51,7 @@ public sealed class Career
     public string? AirlineIcao { get; set; }
     /// <summary>Radiotelephony callsign ("SKY CAREER"); null = derived from the name.</summary>
     public string? AirlineTelephony { get; set; }
+    /// <summary>Ident of the main hub (<see cref="Hub.IsMain"/>): new aircraft are delivered here, registrations follow its country.</summary>
     public required string HomeBase { get; set; }
     public CareerPace Pace { get; set; } = CareerPace.Realistic;
     public decimal Cash { get; set; }
@@ -90,6 +93,8 @@ public sealed class FleetAircraft
     public required string Registration { get; set; }
     public Ownership Ownership { get; set; }
     public required string Location { get; set; }
+    /// <summary>The hub the aircraft is based at (<see cref="Hub.Ident"/>); null = the main hub (<see cref="Career.HomeBase"/>).</summary>
+    public string? HubIdent { get; set; }
     public double AirframeHours { get; set; }
     public int Cycles { get; set; }
     /// <summary>0–100. Wears with hours, drops on hard landings, restored by checks and repairs.</summary>
@@ -207,6 +212,8 @@ public sealed class MissionContract
     public string? MarketStream { get; set; }
     /// <summary>Attempt number within <see cref="MarketStream"/>; the next search of the stream continues after the highest.</summary>
     public int? MarketIndex { get; set; }
+    /// <summary>The network route the job is a scheduled flight of (<see cref="NetworkRoute"/>); null for market jobs.</summary>
+    public Guid? RouteId { get; set; }
 
     /// <summary>A later leg of a package: accepted, cancelled and offered only together with the first one.</summary>
     public bool IsFollowUpLeg => PackageLeg > 1;
@@ -257,6 +264,8 @@ public sealed class FlightRecord
     public FlightOutcome Outcome { get; set; }
     public string Notes { get; set; } = "";
     public string? TrackFile { get; set; }
+    /// <summary>The network route flown (<see cref="NetworkRoute"/>); null for other flights.</summary>
+    public Guid? RouteId { get; set; }
 }
 
 public sealed class LedgerEntry

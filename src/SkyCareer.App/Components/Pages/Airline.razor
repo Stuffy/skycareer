@@ -36,8 +36,9 @@
         <MudGrid>
             <MudItem xs="12" sm="7"><MudTextField @bind-Value="_pilot" Label="@T("Pilot name")" Variant="Variant.Outlined" /></MudItem>
             <MudItem xs="12" sm="5">
-                <MudTextField @bind-Value="_homeBase" Label="@T("Home base (ICAO)")" Variant="Variant.Outlined" MaxLength="8"
-                              HelperText="@T("Where newly acquired aircraft are delivered")" />
+                <MudField Label="@T("Main hub")" Variant="Variant.Outlined" HelperText="@T("Where newly acquired aircraft are delivered")">
+                    <MudLink Href="hubs">@c.HomeBase</MudLink>
+                </MudField>
             </MudItem>
             <MudItem xs="12">
                 <MudSelect T="CareerPace" @bind-Value="_pace" Label="@T("Career pace")" Variant="Variant.Outlined"
@@ -88,7 +89,7 @@
 @code {
     private Career? _career;
     private AirlineOverview? _overview;
-    private string _name = "", _pilot = "", _homeBase = "";
+    private string _name = "", _pilot = "";
     private string? _icao, _telephony;
     private CareerPace _pace;
     private bool _formLoaded;
@@ -101,7 +102,7 @@
         _career = await Career.GetCareerAsync();
         _overview = await Career.GetAirlineOverviewAsync();
         if (_formLoaded) return;
-        (_name, _icao, _telephony, _pilot, _homeBase) = (_career.AirlineName, _career.AirlineIcao, _career.AirlineTelephony, _career.Name, _career.HomeBase);
+        (_name, _icao, _telephony, _pilot) = (_career.AirlineName, _career.AirlineIcao, _career.AirlineTelephony, _career.Name);
         _pace = _career.Pace;
         _formLoaded = true;
     }
@@ -114,7 +115,7 @@
 
     private Task Save() => Run(async () =>
     {
-        await Career.UpdateAirlineAsync(_name, _icao, _telephony, _pilot, _homeBase);
+        await Career.UpdateAirlineAsync(_name, _icao, _telephony, _pilot);
         await Career.SetPaceAsync(_pace);
     }, T("Saved."));
 }

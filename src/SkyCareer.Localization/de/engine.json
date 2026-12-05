@@ -358,5 +358,22 @@
   "The sale ({0}) and the cash don't cover the loan of {1}.": "Verkaufserlös ({0}) und Kontostand decken den Kredit von {1} nicht.",
   "Loan payoff on sale {0}": "Kreditablösung beim Verkauf {0}",
   "This aircraft is no longer for sale.": "Dieses Flugzeug steht nicht mehr zum Verkauf.",
-  "Purchase {0} {1} (used, built {2})": "Kauf {0} {1} (gebraucht, Baujahr {2})"
+  "Purchase {0} {1} (used, built {2})": "Kauf {0} {1} (gebraucht, Baujahr {2})",
+  "Station fee {0:0.0} BH": "Stationsgebühr {0:0.0} BH",
+  "{0} is already a hub.": "{0} ist bereits ein Hub.",
+  "{0} is not a hub.": "{0} ist kein Hub.",
+  "{0} is not a hub. Open a hub there first.": "{0} ist kein Hub. Eröffne dort zuerst einen Hub.",
+  "Hub opened at {0}": "Hub eröffnet in {0}",
+  "Military airfields can't be hubs.": "Militärflugplätze können keine Hubs sein.",
+  "Please enter an airport.": "Bitte einen Flugplatz eingeben.",
+  "The main hub can't be closed. Make another hub the main hub first.": "Der Haupt-Hub kann nicht geschlossen werden. Mache zuerst einen anderen Hub zum Haupt-Hub.",
+  "A route needs a destination other than its hub.": "Eine Strecke braucht ein anderes Ziel als ihren Hub.",
+  "Military airfields can't be served by scheduled flights.": "Militärflugplätze können nicht im Linienverkehr angeflogen werden.",
+  "No scheduled flight fits a {0:N0} nm route to {1}.": "Kein Linienflug passt zu einer {0:N0}-nm-Strecke nach {1}.",
+  "Route {0}–{1} opened": "Strecke {0}–{1} eröffnet",
+  "Route not found.": "Strecke nicht gefunden.",
+  "This kind of scheduled flight doesn't fit the route.": "Diese Art Linienflug passt nicht zur Strecke.",
+  "The route {0}–{1} already exists.": "Die Strecke {0}–{1} gibt es bereits.",
+  "The hub {0} already serves {1} routes, its maximum.": "Der Hub {0} bedient bereits {1} Strecken, sein Maximum.",
+  "hub discount −{0}": "Hub-Rabatt −{0}"
 }

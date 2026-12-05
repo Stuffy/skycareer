@@ -1,0 +1,18 @@
+{
+  "id": "scheduled_regional",
+  "name": "Regional scheduled flight",
+  "description": "Scheduled service with a smaller aircraft on a route of your network. Only flown on routes opened from a hub.",
+  "texts": { "de": { "name": "Regionaler Linienflug", "description": "Linienflug mit kleinerem Gerät auf einer Strecke deines Netzes. Nur auf Strecken, die von einem Hub aus eröffnet wurden." } },
+  "category": "airline",
+  "requirements": { "requiredTags": ["pax"], "forbiddenTags": ["helicopter"], "minSeats": 4 },
+  "passengers": { "min": 2, "max": 49, "childShare": 0.05, "infantShare": 0.01, "baggage": "european", "loadFactor": 0.75, "loadFactorSpread": 0.1 },
+  "cargo": { "minKg": 0, "maxKg": 300, "kinds": ["mail", "general"] },
+  "distance": { "minNm": 40, "maxNm": 900 },
+  "destinations": { "sizes": ["large", "medium", "small"] },
+  "pay": { "base": 500, "perNm": 1, "perPax": 40, "perPaxNm": 0.05, "hourlyRateFactor": 1.2, "occupancyShare": 0.5, "onTimeBonus": 0.1 },
+  "returnFlight": { "chance": 1, "bonus": 0.1 },
+  "scoring": { "landingRateWeight": 1.5, "punctualityWeight": 2, "maxTouchdownFpm": 400 },
+  "simBrief": "optional",
+  "flightRules": "any",
+  "weight": 0
+}

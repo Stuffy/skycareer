@@ -74,6 +74,15 @@ public sealed record GenerationContext(
     /// <summary>Weight factor for a destination without any open offer.</summary>
     public const double UnservedWeight = 2;
 
+    /// <summary>
+    /// The aircraft's home hub while it is away from it; jobs back there are picked more often (<see cref="HomeHubWeight"/>).
+    /// Null = at its hub or no hub.
+    /// </summary>
+    public string? HomeHub { get; init; }
+
+    /// <summary>Weight factor for the home hub of an aircraft that is away from it.</summary>
+    public const double HomeHubWeight = 6;
+
     /// <summary>This week's demand event at an airport (<see cref="DemandEvents.At"/>); null = no events.</summary>
     public Func<Airport, DemandEvent?>? Demand { get; init; }
 
@@ -151,7 +160,8 @@ public sealed class StandardMissionGenerator : IMissionGenerator
             c => Math.Pow(DistanceWeight(c.Dist, preferred), Math.Clamp(rule.DistanceInfluence, 0, 1))
                  * DensityCompensation(c.Dist, preferred) * rule.WeightFor(c.Airport)
                  * (ctx.DemandAt(c.Airport) is null ? 1 : DemandEvents.DestinationWeight)
-                 * (ctx.Unserved?.Invoke(c.Airport) == true ? GenerationContext.UnservedWeight : 1), rng);
+                 * (ctx.Unserved?.Invoke(c.Airport) == true ? GenerationContext.UnservedWeight : 1)
+                 * (ctx.HomeHub is { } hub && c.Airport.Ident.Equals(hub, StringComparison.OrdinalIgnoreCase) ? GenerationContext.HomeHubWeight : 1), rng);
 
         // A multi-stop run picks its first stop by leg length, not by the type's (longer) trip distance.
         if (type.MultiStop is { } multi && rng.NextDouble() < multi.Chance && TryMultiStop(ctx, multi) is { } run) return run;
@@ -354,7 +364,7 @@ public sealed class StandardMissionGenerator : IMissionGenerator
         return items[^1];
     }
 
-    private static bool IsUsable(Airport a, AircraftProfile aircraft) =>
+    public static bool IsUsable(Airport a, AircraftProfile aircraft) =>
         a.LongestRunwayM >= aircraft.MinRunwayM && a.Surfaces.Any(aircraft.Surfaces.Contains) && (!a.IsMilitary || aircraft.IsMilitary);
 
     private static PassengerCount DrawPassengers(PaxRule? rule, int min, int max, Random rng)

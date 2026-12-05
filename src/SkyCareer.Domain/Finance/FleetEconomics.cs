@@ -108,10 +108,11 @@ public static class FleetEconomics
     public static decimal LeaseDeposit(AircraftProfile a) => a.Economics.LeasePerMonth * 2;
 
     /// <summary>
-    /// The lease, insurance and loan interest lines of a flight (positive costs, zero lines left out). The loan principal
-    /// is no cost: <c>CareerService</c> books it as <see cref="LedgerCategory.LoanRepayment"/> and lowers the balance.
+    /// The lease, insurance, loan interest and hub station fee lines of a flight (positive costs, zero lines left out).
+    /// The loan principal is no cost: <c>CareerService</c> books it as <see cref="LedgerCategory.LoanRepayment"/> and
+    /// lowers the balance.
     /// </summary>
-    public static IEnumerable<CostLine> FixedCostLines(AircraftProfile a, FleetAircraft f, double blockHours)
+    public static IEnumerable<CostLine> FixedCostLines(AircraftProfile a, FleetAircraft f, double blockHours, decimal stationFeePerBlockHour = 0)
     {
         var h = (decimal)Math.Max(0, blockHours);
         decimal lease = Math.Round(LeasePerBlockHour(a, f) * h, 2);
@@ -120,5 +121,7 @@ public static class FleetEconomics
         if (insurance > 0) yield return new(LedgerCategory.Insurance, insurance, L.F("Insurance {0:0.0} BH", blockHours));
         var (interest, _) = Financing.Installment(a, f, blockHours);
         if (interest > 0) yield return new(LedgerCategory.Interest, interest, L.F("Loan interest {0:0.0} BH", blockHours));
+        decimal station = Math.Round(stationFeePerBlockHour * h, 2);
+        if (station > 0) yield return new(LedgerCategory.Station, station, L.F("Station fee {0:0.0} BH", blockHours));
     }
 }

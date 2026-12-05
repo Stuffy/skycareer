@@ -276,6 +276,10 @@ namespace SkyCareer.Data.Migrations
                     b.Property<double>("HoursSinceCheck")
                         .HasColumnType("REAL");
 
+                    b.Property<string>("HubIdent")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("LeaseDeposit")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -420,6 +424,9 @@ namespace SkyCareer.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("RouteId")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Score")
                         .HasColumnType("INTEGER");
 
@@ -497,6 +504,34 @@ namespace SkyCareer.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("GsxReceipts");
+                });
+
+            modelBuilder.Entity("SkyCareer.Domain.Career.Hub", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CareerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ident")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsMain")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("OpenedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CareerId", "Ident")
+                        .IsUnique();
+
+                    b.ToTable("Hubs");
                 });
 
             modelBuilder.Entity("SkyCareer.Domain.Career.LedgerEntry", b =>
@@ -675,6 +710,9 @@ namespace SkyCareer.Data.Migrations
                     b.Property<string>("RevisedDestination")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("RouteId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SimWearAtStart")
                         .HasColumnType("TEXT");
 
@@ -693,6 +731,53 @@ namespace SkyCareer.Data.Migrations
                     b.HasIndex("CareerId", "Status");
 
                     b.ToTable("Contracts");
+                });
+
+            modelBuilder.Entity("SkyCareer.Domain.Career.NetworkRoute", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("CareerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Demand")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Flights")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("HubIdent")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastServedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MissionTypeId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("OnTime")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("OpenedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CareerId", "HubIdent", "Destination")
+                        .IsUnique();
+
+                    b.ToTable("Routes");
                 });
 
             modelBuilder.Entity("SkyCareer.Domain.Career.ClientStanding", b =>
@@ -731,6 +816,15 @@ namespace SkyCareer.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SkyCareer.Domain.Career.Hub", b =>
+                {
+                    b.HasOne("SkyCareer.Domain.Career.Career", null)
+                        .WithMany()
+                        .HasForeignKey("CareerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SkyCareer.Domain.Career.LedgerEntry", b =>
                 {
                     b.HasOne("SkyCareer.Domain.Career.Career", null)
@@ -741,6 +835,15 @@ namespace SkyCareer.Data.Migrations
                 });
 
             modelBuilder.Entity("SkyCareer.Domain.Career.MissionContract", b =>
+                {
+                    b.HasOne("SkyCareer.Domain.Career.Career", null)
+                        .WithMany()
+                        .HasForeignKey("CareerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SkyCareer.Domain.Career.NetworkRoute", b =>
                 {
                     b.HasOne("SkyCareer.Domain.Career.Career", null)
                         .WithMany()

@@ -10,6 +10,7 @@ using SkyCareer.Integrations.Gsx;
 using SkyCareer.Missions;
 using SkyCareer.Missions.Departure;
 using SkyCareer.Missions.Generation;
+using SkyCareer.Missions.Routes;
 using SkyCareer.Missions.Settlement;
 using SkyCareer.Sim;
 using SkyCareer.Sim.Tracking;
@@ -320,6 +321,131 @@ public sealed class CareerServiceTests : IAsyncLifetime
         Assert.Contains(await _svc.GetLedgerAsync(), l => l.Category == LedgerCategory.MissionRevenue);
     }
 
+    [Fact]
+    public async Task Hubs_are_opened_made_main_and_closed()
+    {
+        var career = await NewCareer(CareerPace.Arcade);
+        var main = Assert.Single(await _svc.GetHubsAsync());
+        Assert.Equal(("EDDF", true), (main.Hub.Ident, main.Hub.IsMain));
+
+        decimal cash = career.Cash;
+        await _svc.OpenHubAsync("eddm");
+        Assert.Equal(cash - HubEconomics.OpeningCost(AirportSize.Large), (await _svc.GetCareerAsync()).Cash);
+        Assert.Contains(await _svc.GetLedgerAsync(), l => l.Category == LedgerCategory.Station && l.Description.Contains("EDDM"));
+        await Assert.ThrowsAsync<CareerException>(() => _svc.OpenHubAsync("EDDM"));
+        await Assert.ThrowsAsync<CareerException>(() => _svc.OpenHubAsync("ZZZZ"));
+        await Assert.ThrowsAsync<CareerException>(() => _svc.CloseHubAsync("EDDF"));   // the main hub
+
+        var atMunich = await _svc.AcquireAircraftAsync("c208b", Ownership.Leased);
+        var atFrankfurt = await _svc.AcquireAircraftAsync("c172", Ownership.Leased);
+        await _svc.AssignAircraftHubAsync(atMunich.Id, "EDDM");
+        await Assert.ThrowsAsync<CareerException>(() => _svc.AssignAircraftHubAsync(atMunich.Id, "EDDS"));
+        var hubs = await _svc.GetHubsAsync();
+        Assert.Equal(atMunich.Id, Assert.Single(hubs.Single(h => h.Hub.Ident == "EDDM").Aircraft).Id);
+
+        // A new main hub: aircraft based at the old one stay there.
+        await _svc.SetMainHubAsync("EDDM");
+        career = await _svc.GetCareerAsync();
+        Assert.Equal("EDDM", career.HomeBase);
+        var fleet = await _svc.GetFleetAsync();
+        Assert.Equal("EDDM", CareerService.HubOf(career, fleet.Single(f => f.Id == atMunich.Id)));
+        Assert.Equal("EDDF", CareerService.HubOf(career, fleet.Single(f => f.Id == atFrankfurt.Id)));
+
+        // Closing a hub bases its aircraft at the main hub.
+        await _svc.CloseHubAsync("EDDF");
+        fleet = await _svc.GetFleetAsync();
+        Assert.All(fleet, f => Assert.Equal("EDDM", CareerService.HubOf(career, f)));
+        Assert.Equal("EDDM", Assert.Single(await _svc.GetHubsAsync()).Hub.Ident);
+    }
+
+    [Fact]
+    public async Task Flights_pay_the_station_fee_and_get_hub_rates_at_hubs()
+    {
+        await NewCareer();
+        var plane = await _svc.AcquireAircraftAsync("c208b", Ownership.Leased);
+        await _svc.SearchMarketAsync(CargoSearch);
+        var job = (await OffersAsync()).First(o => o.PackageId is null);
+        await _svc.AcceptAsync(job.Id);
+        var s = await _svc.DebugCompleteContractAsync(job.Id);
+
+        // EDDF is a large airport: 100 €/BH, a Caravan (MTOW below 5.7 t) pays 30 %.
+        var fee = Assert.Single(s.Lines, l => l.Category == LedgerCategory.Station);
+        Assert.Equal(-Math.Round(30m * (decimal)s.BlockHours, 2), fee.Amount);
+        var eddf = (await _svc.FindAirportAsync("EDDF"))!;
+        var arrival = (await _svc.FindAirportAsync(job.Destination))!;
+        var economy = new EconomyTables();
+        decimal handling = Math.Round(CostModel.Handling(economy, eddf, job.TotalPassengers, job.CargoKg + job.BaggageKg) * HubEconomics.HandlingFactor, 2)
+                           + CostModel.Handling(economy, arrival, job.TotalPassengers, job.CargoKg + job.BaggageKg);
+        Assert.Equal(-handling, s.Lines.Single(l => l.Category == LedgerCategory.Handling).Amount);
+        Assert.Contains(s.Lines, l => l.Category == LedgerCategory.Fuel);
+    }
+
+    [Fact]
+    public async Task The_own_hangar_repairs_cheaper_and_faster()
+    {
+        var career = await NewCareer();
+        var plane = await _svc.AcquireAircraftAsync("c208b", Ownership.Leased);
+        await using (var db = _factory.CreateDbContext())
+        {
+            var a = await db.Fleet.SingleAsync();
+            a.ComponentWear = new AircraftWear(new Dictionary<int, double> { [37] = 0.6, [40] = 0.8 }).Serialize();
+            await db.SaveChangesAsync();
+        }
+        plane = (await _svc.GetFleetAsync()).Single();
+        var profile = _svc.Profile(plane.ProfileId);
+        decimal cash = (await _svc.GetCareerAsync()).Cash;
+        var engineCost = FleetEconomics.ComponentRepairCost(profile, plane.Components, [40]);
+
+        await _svc.RepairComponentsAsync(plane.Id, [40]);
+        plane = (await _svc.GetFleetAsync()).Single();
+        Assert.Equal(cash - Math.Round(engineCost * HubEconomics.MaintenanceCostFactor, 0), (await _svc.GetCareerAsync()).Cash);
+        Assert.Equal(career.GameTime + TimeSpan.FromHours(12), plane.UnavailableUntil);   // engine: 24 h elsewhere
+    }
+
+    [Fact]
+    public async Task Routes_put_scheduled_round_trips_on_the_market_and_build_demand()
+    {
+        await NewCareer();
+        var plane = await _svc.AcquireAircraftAsync("c208b", Ownership.Rented);
+        await Assert.ThrowsAsync<CareerException>(() => _svc.QuoteRouteAsync("EDDF", "EDDF"));
+        await Assert.ThrowsAsync<CareerException>(() => _svc.QuoteRouteAsync("EDDM", "EDDF"));   // not a hub
+
+        var quote = await _svc.QuoteRouteAsync("EDDF", "eddm");
+        Assert.Equal("EDDM", quote.Destination.Ident);
+        Assert.Equal(HubEconomics.RouteOpeningCost(quote.Hub, quote.Destination), quote.Cost);
+        Assert.Contains(quote.Types, t => t.Id == "scheduled_regional");
+        Assert.Equal(plane.Id, Assert.Single(quote.Aircraft).Id);
+        decimal cash = (await _svc.GetCareerAsync()).Cash;
+        var route = await _svc.OpenRouteAsync("EDDF", "EDDM", "scheduled_regional");
+        Assert.Equal(cash - quote.Cost, (await _svc.GetCareerAsync()).Cash);
+        await Assert.ThrowsAsync<CareerException>(() => _svc.OpenRouteAsync("EDDF", "EDDM", "scheduled_regional"));
+        Assert.Equal(1, (await _svc.GetHubsAsync()).Single().Routes);
+
+        // One round trip per route and aircraft, kept on top of the market and not made twice.
+        await _svc.SearchMarketAsync(MissionSearch.Any);
+        var legs = (await _svc.GetContractsAsync(ContractStatus.Offered)).Where(o => o.RouteId == route.Id).OrderBy(o => o.PackageLeg).ToList();
+        Assert.Equal(2, legs.Count);
+        Assert.Equal(("EDDF", "EDDM", "EDDM", "EDDF"), (legs[0].Origin, legs[0].Destination, legs[1].Origin, legs[1].Destination));
+        Assert.Equal(legs[0].FlightNumber + 1, legs[1].FlightNumber);
+        Assert.All(legs, l => Assert.Equal("scheduled_regional", l.MissionTypeId));
+        await _svc.SearchMarketAsync(MissionSearch.Any);
+        Assert.Equal(2, (await _svc.GetContractsAsync(ContractStatus.Offered)).Count(o => o.RouteId == route.Id));
+
+        // Flying it builds demand and lands in the route's figures.
+        await _svc.AcceptAsync(legs[0].Id);
+        await _svc.DebugCompleteContractAsync(legs[0].Id);
+        var overview = Assert.Single(await _svc.GetRoutesAsync());
+        Assert.Equal(1, overview.Route.Flights);
+        Assert.Equal(RouteDemand.Start + 0.08, overview.Demand, 6);
+        Assert.True(overview.Revenue > 0);
+        Assert.Equal(route.Id, Assert.Single(await _svc.GetFlightsAsync()).RouteId);
+
+        // Closing the route removes its offers but not the accepted return leg.
+        await _svc.CloseRouteAsync(route.Id);
+        Assert.Empty(await _svc.GetRoutesAsync());
+        Assert.Contains(await _svc.GetContractsAsync(ContractStatus.Accepted), c => c.Id == legs[1].Id);
+    }
+
     private async Task<(MissionContract Outbound, MissionContract Return)> CharterPackageAsync(int seed = 6)
     {
         await NewCareer();
@@ -365,6 +491,13 @@ public sealed class CareerServiceTests : IAsyncLifetime
         Assert.Equal("TAS", CareerService.AirlineIcaoOf(career));   // "Test Air"
         Assert.Equal("TEST", CareerService.AirlineTelephonyOf(career));
 
+        // A new home base must be a hub: it becomes the main hub.
+        await Assert.ThrowsAsync<CareerException>(() => _svc.UpdateAirlineAsync("Sky Career Air", null, null, "Jane", "EDDM"));
+        await using (var db = _factory.CreateDbContext())
+        {
+            db.Hubs.Add(new Hub { CareerId = career.Id, Ident = "EDDM" });
+            await db.SaveChangesAsync();
+        }
         await _svc.UpdateAirlineAsync("Sky Career Air", " sca ", "", "Jane", "eddm");
         career = await _svc.GetCareerAsync();
         Assert.Equal(("Sky Career Air", "SCA", null, "Jane", "EDDM"), (career.AirlineName, career.AirlineIcao, career.AirlineTelephony, career.Name, career.HomeBase));
@@ -1058,6 +1191,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
         await using (var db = _factory.CreateDbContext())
         {
             var a = await db.Fleet.SingleAsync();
+            a.Location = "EDDM";   // away from the hub, where the own hangar would be cheaper
             a.ComponentWear = new AircraftWear(new Dictionary<int, double> { [37] = 0.6, [38] = 0.9, [40] = 0.8, [35] = 0.95 }).Serialize();
             await db.SaveChangesAsync();
         }
@@ -1124,6 +1258,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
         await using (var db = _factory.CreateDbContext())
         {
             var a = await db.Fleet.SingleAsync();
+            a.Location = "EDDM";
             a.ComponentWear = new AircraftWear(new Dictionary<int, double> { [37] = 0.9, [35] = 0.95 }).Serialize();
             await db.SaveChangesAsync();
         }
@@ -1950,7 +2085,10 @@ public sealed class CareerServiceTests : IAsyncLifetime
         ], job.Id, null);
         Assert.Equal(["fuel", "cat"], booked.Select(r => r.ReceiptId));
         Assert.All(booked, r => Assert.Equal(job.Id, r.ContractId));
-        Assert.Equal(cash - 120, (await _svc.GetCareerAsync()).Cash);
+        // The origin is the main hub: the fuel bill gets the hub discount (−10 %), catering none.
+        Assert.Equal(cash - 90 - 20, (await _svc.GetCareerAsync()).Cash);
+        Assert.Contains(await _svc.GetLedgerAsync(), l => l.Category == LedgerCategory.Fuel && l.Amount == -90 && l.Description.Contains("hub discount"));
+        Assert.Equal(100, booked.Single(r => r.ReceiptId == "fuel").AmountEur);   // the receipt keeps GSX's amount
         // Booked once only.
         Assert.Empty(await _svc.BookGsxReceiptsAsync([Receipt("fuel", GsxReceiptKind.Fuel, job.Origin, now.AddMinutes(1), 100)], job.Id, null));
 
@@ -1958,7 +2096,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
         Assert.DoesNotContain(result.Lines, l => l.Category is LedgerCategory.Fuel or LedgerCategory.Handling or LedgerCategory.Catering);
         Assert.Contains(result.Notes, n => n.Contains("GSX"));
         var flight = Assert.Single(await _svc.GetFlightsAsync());
-        Assert.Equal(result.Costs + 120, flight.Costs);
+        Assert.Equal(result.Costs + 110, flight.Costs);
         var ledger = await _svc.GetLedgerAsync();
         Assert.All(ledger.Where(l => l.Description.StartsWith("GSX")), l => Assert.Equal(flight.Id, l.FlightId));
 
@@ -1966,7 +2104,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
         var deboard = Assert.Single(await _svc.BookGsxReceiptsAsync([Receipt("deb", GsxReceiptKind.Bus, job.Destination, now.AddHours(2), 15)], null, null));
         Assert.Equal(job.Id, deboard.ContractId);
         Assert.Equal(LedgerCategory.Handling, deboard.Category);
-        Assert.Equal(result.Costs + 135, (await _svc.GetFlightsAsync()).Single().Costs);
+        Assert.Equal(result.Costs + 125, (await _svc.GetFlightsAsync()).Single().Costs);   // not a hub: no discount
         Assert.Equal(3, (await _svc.GetGsxReceiptsAsync()).Count);
         Assert.Equal(plane.Id, deboard.AircraftId);
 

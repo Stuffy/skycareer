@@ -32,6 +32,8 @@ public sealed class MarketFilter
     public bool StoryOnly { get; set; }
     public bool PackagesOnly { get; set; }
     public bool DemandOnly { get; set; }
+    /// <summary>List only: scheduled flights of the airline's network routes.</summary>
+    public bool RouteOnly { get; set; }
 
     /// <summary>Value of <see cref="ClientId"/> for "jobs without a client".</summary>
     public const string NoClient = "-";
@@ -66,7 +68,7 @@ public sealed class MarketFilter
     public int ActiveCount =>
         new object?[] { AircraftId, DistanceMinNm, DistanceMaxNm, PaxMin, PaxMax, CargoMinKg, PayoutMin, PayPerHourMin, MinRunwayM, ClientId }.Count(v => v is not null)
         + (MissionTypeIds.Count > 0 ? 1 : 0) + (Sizes.Count > 0 ? 1 : 0)
-        + new[] { RequirePaved, RequireLighted, ScheduledServiceOnly, KnownToSimOnly, StoryOnly, PackagesOnly, DemandOnly }.Count(b => b);
+        + new[] { RequirePaved, RequireLighted, ScheduledServiceOnly, KnownToSimOnly, StoryOnly, PackagesOnly, DemandOnly, RouteOnly }.Count(b => b);
 
     public string ToJson() => JsonSerializer.Serialize(this);
 
@@ -80,12 +82,13 @@ public sealed class MarketFilter
             p.SetValue(this, p.GetValue(source));
     }
 
-    /// <summary>The list-only criteria (client, story, packages, demand) for an offer; the search criteria are checked separately.</summary>
+    /// <summary>The list-only criteria (client, story, packages, demand, routes) for an offer; the search criteria are checked separately.</summary>
     public bool MatchesKind(MissionContract offer, bool isPackage) =>
         (ClientId is null || (ClientId == NoClient ? offer.ClientId is null : offer.ClientId == ClientId))
         && (!StoryOnly || offer.ChainId is not null)
         && (!PackagesOnly || isPackage)
-        && (!DemandOnly || offer.DemandEvent is not null);
+        && (!DemandOnly || offer.DemandEvent is not null)
+        && (!RouteOnly || offer.RouteId is not null);
 
     /// <summary>Clears all criteria; sorting and the panel state are kept.</summary>
     public void Reset()

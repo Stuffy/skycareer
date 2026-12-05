@@ -4,6 +4,24 @@ All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://
 
 ## Unreleased
 
+### Added
+- **Hubs:** open stations at other airports (25,000 € small, 100,000 € medium, 400,000 € large; your home base
+  becomes the main hub). At any of your hubs handling is 30 % and fuel 10 % cheaper, and checks and repairs cost
+  20 % less and take half the time. Every aircraft is based at a hub and pays a station fee per block hour there
+  (20/50/100 €, 30 % for light aircraft, twice for heavies). Aircraft away from their hub get jobs back there more
+  often. With GSX costs on, GSX's fuel and handling bills at your hubs get the same discount, credited when the
+  receipt is booked. New page "Hubs"; the hub of an aircraft is set on its page. The home base is now changed by making another
+  hub the main hub.
+- **Route network:** open routes from a hub to destinations of your choice (3, 6 or 12 per hub by size). Each route
+  puts a scheduled round trip with its own flight numbers on the market for every aircraft at the hub that can fly it.
+  Punctual flights build up the route's demand – fuller cabins and fares up to +10 % – while an unserved route slowly
+  gets quieter, without any penalty. Small aircraft fly routes as the new "Regional scheduled flight". The market can
+  be filtered to network routes.
+
+### Changed
+- Market offers for aircraft that are away from their hub change, since their hub is now picked more often as a
+  destination.
+
 ### Fixed
 - **Wear from MSFS no longer counts twice:** the sim's wear during a flight lowered the components *and* the overall
   condition, so you paid for it once with the component repairs and again with the full repair – on a Citation X

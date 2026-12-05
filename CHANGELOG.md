@@ -2,7 +2,7 @@
 
 All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.9.0 – 2026-12-05
 
 ### Added
 - **Hubs:** open stations at other airports (25,000 € small, 100,000 € medium, 400,000 € large; your home base

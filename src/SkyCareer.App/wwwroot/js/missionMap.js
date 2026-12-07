@@ -33,8 +33,21 @@ window.skyMap = (() => {
             dotNetRef,
             layers: L.layerGroup().addTo(map),
             live: null,
+            pins: [],
             fitted: false
         };
+    }
+
+    // Aircraft markers are drawn above the destination pins, so an aircraft parked at an airport that is also a
+    // job destination would swallow the click. Hand such clicks to the pin underneath (within a few pixels).
+    function openPinNear(m, latlng) {
+        const here = m.map.latLngToContainerPoint(latlng);
+        let best = null, bestDist = Infinity;
+        for (const pin of m.pins) {
+            const d = here.distanceTo(m.map.latLngToContainerPoint(pin.getLatLng()));
+            if (d <= pin.getRadius() + 8 && d < bestDist) { best = pin; bestDist = d; }
+        }
+        if (best) best.openPopup();
     }
 
     // All popup text comes from mission data; escape it before building HTML.
@@ -66,6 +79,7 @@ window.skyMap = (() => {
         const m = maps[elementId];
         if (!m) return;
         m.layers.clearLayers();
+        m.pins = [];
         const bounds = [];
         const groups = new Map();
 
@@ -107,6 +121,7 @@ window.skyMap = (() => {
                 fillColor: colors.length === 1 ? colors[0] : '#b0b4c0',
                 fillOpacity: 0.95
             }).addTo(m.layers);
+            m.pins.push(pin);
             if (count > 1) pin.bindTooltip(String(count), { permanent: true, direction: 'center', className: 'sc-pin-count' });
             else pin.bindTooltip(`${g.destIdent} · ${g.offers[0].title}`);
             pin.bindPopup(() => popupHtml(g, data.labels), { maxWidth: 360, minWidth: 260, className: 'sc-popup' });
@@ -145,6 +160,7 @@ window.skyMap = (() => {
                 fillOpacity: 1
             }).addTo(m.layers);
             marker.bindTooltip(f.label, { permanent: data.fleet.length <= 5, direction: 'right', offset: [8, 0] });
+            marker.on('click', () => openPinNear(m, marker.getLatLng()));
             bounds.push([f.lat, f.lon]);
         }
 
@@ -179,6 +195,7 @@ window.skyMap = (() => {
         }
         if (!m.live) {
             m.live = L.circleMarker([lat, lon], { radius: 7, color: '#ffeb3b', weight: 3, fillColor: '#ff9800', fillOpacity: 1 }).addTo(m.map);
+            m.live.on('click', () => openPinNear(m, m.live.getLatLng()));
         }
         m.live.setLatLng([lat, lon]);
         m.live.bindTooltip(label);

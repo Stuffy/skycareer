@@ -1,0 +1,293 @@
+@page "/object-spike"
+@using System.Text
+@using SkyCareer.Data
+@implements IDisposable
+@inject FlightMonitorService Monitor
+@inject CareerService Career
+
+<DebugGate>
+<MudText Typo="Typo.h5" Class="mb-1">@T("Object Spike")</MudText>
+<MudText Typo="Typo.body2" Class="mb-4">
+    @T("Checks which objects (boats, vehicles, people) SkyCareer can put into the world, as the basis for search and rescue jobs. Every result is also written to the log.")
+</MudText>
+
+@if (Monitor.Spawner is null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">
+        @F("Not connected to MSFS (status: {0}). Connect on “Live Flight” and load an aircraft.", Monitor.Connection)
+    </MudAlert>
+}
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true" CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<MudPaper Class="pa-4 mb-4">
+    <MudText Typo="Typo.h6" Class="mb-2">@T("1. Spawn objects")</MudText>
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-3">
+        <MudNumericField T="double" @bind-Value="_distanceNm" Label="@T("Distance nm")" Min="0.02" Max="100" Step="0.1" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:140px" />
+        <MudNumericField T="double" @bind-Value="_bearing" Label="@T("Bearing relative to the nose")" Min="-180" Max="180" Step="10" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:210px" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!Ready)" OnClick="() => SpawnAll(LandCandidates, _distanceNm, 0.03)">@T("Spawn all land candidates")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!Ready)" OnClick="() => SpawnAll(SeaCandidates, _distanceNm, 0.15)">@T("Spawn all sea candidates")</MudButton>
+    </MudStack>
+    <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="mb-3">
+        <MudButton Variant="Variant.Filled" Color="Color.Secondary" Disabled="@(!Ready)" OnClick="() => SpawnAll(CloseUp, 0.03, 0.004)" Style="flex-shrink:0">@T("Close-up: people")</MudButton>
+        <MudText Typo="Typo.body2">
+            @T("Puts people of every kind 55 m in front of the nose, about 7 m apart, next to objects that should be visible (GSX passenger, NeoFly wreck, bear). Stand on open ground and compare from left to right using the numbers below.")
+        </MudText>
+    </MudStack>
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+        <MudTextField @bind-Value="_title" Label="@T("Title (case-sensitive)")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:320px" />
+        <MudTextField @bind-Value="_livery" Label="@T("Livery (optional)")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px" />
+        <MudButton Variant="Variant.Outlined" Disabled="@(!Ready || string.IsNullOrWhiteSpace(_title))" OnClick="SpawnOne">@T("Spawn")</MudButton>
+    </MudStack>
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mt-3">
+        <MudSelect T="string" @bind-Value="_target" Label="@T("Search target")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:320px">
+            @foreach (var t in Career.Content.SearchTargets)
+            {
+                <MudSelectItem T="string" Value="t.Id">@t.DisplayName</MudSelectItem>
+            }
+        </MudSelect>
+        <MudButton Variant="Variant.Outlined" Disabled="@(!Ready || _target.Length == 0)" OnClick="PlaceTarget">@T("Place search target")</MudButton>
+        <MudText Typo="Typo.body2">@T("The complete scene as in a search and rescue job, at the distance and bearing above. Land targets avoid water and sea targets avoid land; vehicles are held in place.")</MudText>
+    </MudStack>
+    @if (_rejected.Count > 0)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
+            @T("Rejected:")
+            @foreach (var r in _rejected)
+            {
+                <div class="mono">@r.Title – @r.Reason</div>
+            }
+        </MudAlert>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-4 mb-4">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2">
+        <MudText Typo="Typo.h6">@F("2. Objects in the world ({0})", Spawned.Count)</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Disabled="@(!Ready || Spawned.Count == 0)" OnClick="() => Run(ReadStates)">@T("Check")</MudButton>
+        <MudButton Variant="Variant.Outlined" Disabled="@(!Ready || Spawned.Count == 0)" OnClick="RemoveAll">@T("Remove all")</MudButton>
+        <MudButton Variant="Variant.Text" Disabled="@(_report.Length == 0)" OnClick="CopyReport">@T("Copy results")</MudButton>
+    </MudStack>
+    <MudText Typo="Typo.body2" Class="mb-2">
+        @T("Fly towards the objects and press “I can see it” as soon as you recognise one: the distance and height are recorded. “Check” reads position, height and surface back from the simulator.")
+    </MudText>
+    @if (Spawned.Count > 0)
+    {
+        <MudSimpleTable Dense="true">
+            <thead><tr><th>#</th><th>@T("Title")</th><th>@T("Distance")</th><th>@T("State in the sim")</th><th>@T("Seen at")</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var o in Spawned.OrderBy(o => _number.GetValueOrDefault(o.Id)))
+                {
+                    <tr @key="o.Id">
+                        <td>@(_number.GetValueOrDefault(o.Id))</td>
+                        <td class="mono">@o.Title</td>
+                        <td>@DistanceText(o)</td>
+                        <td>@(_states.GetValueOrDefault(o.Id) ?? "–")</td>
+                        <td>@(_seen.GetValueOrDefault(o.Id) ?? "–")</td>
+                        <td style="white-space:nowrap">
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Seen(o)">@T("I can see it")</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="@(!Ready)" OnClick="() => Remove(o)">@T("Remove")</MudButton>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-4">
+    <MudText Typo="Typo.h6" Class="mb-2">@T("3. Titles the simulator lists")</MudText>
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-2">
+        <MudButton Variant="Variant.Outlined" Disabled="@(!Ready)" OnClick="() => List(SimObjectKind.Boat)">@T("Boats")</MudButton>
+        <MudButton Variant="Variant.Outlined" Disabled="@(!Ready)" OnClick="() => List(SimObjectKind.GroundVehicle)">@T("Ground vehicles")</MudButton>
+        <MudButton Variant="Variant.Outlined" Disabled="@(!Ready)" OnClick="() => List(SimObjectKind.Animal)">@T("Animals")</MudButton>
+        <MudButton Variant="Variant.Outlined" Disabled="@(!Ready)" OnClick="() => List(SimObjectKind.All)">@T("All")</MudButton>
+        <MudTextField @bind-Value="_filter" Label="@T("Filter")" Immediate="true" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" />
+        <MudText Typo="Typo.caption">@_listStatus</MudText>
+    </MudStack>
+    @foreach (var t in Filtered.Take(MaxShown))
+    {
+        <MudChip T="string" Size="Size.Small" OnClick="() => Use(t)">@(t.Livery.Length > 0 ? $"{t.Title} · {t.Livery}" : t.Title)</MudChip>
+    }
+</MudPaper>
+</DebugGate>
+
+@code {
+    // Titles that were visible on 2026-12-17, people only of category Human (others stand in the ground or don't show).
+    private static readonly string[] LandCandidates =
+    [
+        "Tarmac_Male_Winter_Caucasian", "Marshaller_Female_Summer_Asian", "Tarmac_Female_Summer_African", "Wing_Runner",
+        "Car Bush Medic", "Microsoft_Quad", "ASO_CarUtility01", "ASO_TruckUtility01", "ASO_Firetruck02", "Microsoft_Bulldozer", "BlackBear"
+    ];
+
+    private static readonly string[] SeaCandidates =
+    [
+        "Boat01", "FishingBoat", "Fishing Boat Red Modular", "Microsoft_Ships_RescueAiskoSar_1", "FishingShip02", "Yacht01", "CargoShip01",
+        "Microsoft_Ships_HermannMarwede_1", "Microsoft_Ships_HermannMarwede_1_Sink", "Tarmac_Male_Winter_Caucasian"
+    ];
+
+    /// <summary>People of every category MSFS has, between objects that are known to show (GSX and NeoFly only when installed).</summary>
+    private static readonly string[] CloseUp =
+    [
+        "BlackBear", "Tarmac_Male_Summer_Caucasian", "Marshaller_Male_Summer_Caucasian", "Wing_Runner", "FSDT_Passenger_CASUAL_M_0003",
+        "Pilot_Male_Casual", "Pilot_SR_Rescue", "CharacterSim_Male_PassengerAverage", "CharacterSim_Male_Average", "Neoflycrashedcar1", "Microsoft_Quad"
+    ];
+
+    private const int MaxShown = 200;
+
+    private readonly Dictionary<uint, string> _states = [], _seen = [];
+    private readonly Dictionary<uint, int> _number = [];
+    private int _lastNumber;
+    private readonly List<(string Title, string Reason)> _rejected = [];
+    private readonly StringBuilder _report = new();
+    private IReadOnlyList<SimObjectTitle> _titles = [];
+    private string _title = "FishingBoat", _livery = "", _filter = "";
+    private string? _error, _listStatus;
+    private double _distanceNm = 0.3, _bearing;
+    private string _target = "";
+    private bool _busy;
+    private DateTime _lastRender;
+
+    private bool Ready => Monitor.Spawner is not null && Monitor.Latest is not null && !_busy;
+    private IReadOnlyList<SpawnedObject> Spawned => Monitor.Spawner?.Spawned ?? [];
+    private IEnumerable<SimObjectTitle> Filtered => _titles.Where(t => string.IsNullOrWhiteSpace(_filter)
+        || t.Title.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase) || t.Livery.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized() => Monitor.Changed += OnChanged;
+
+    private void OnChanged()
+    {
+        // Telemetry arrives several times a second; the distances don't need that.
+        if (DateTime.UtcNow - _lastRender < TimeSpan.FromSeconds(1)) return;
+        _lastRender = DateTime.UtcNow;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private Task SpawnOne() => Run(async () =>
+    {
+        _rejected.Clear();
+        await Spawn(_title.Trim(), _livery.Trim(), Ahead(_distanceNm, 0));
+        await ReadStates();
+    });
+
+    private Task PlaceTarget() => Run(async () =>
+    {
+        var target = Career.Content.SearchTargets.First(t => t.Id == _target);
+        var at = Ahead(_distanceNm, 0).Position;
+        var scene = new SearchScene(Monitor.Spawner!, target, new SearchArea(target.Id, at, 1, at, target.SightingNm, target.People?.Max ?? 0), Random.Shared.Next());
+        await scene.PlaceAsync(mayMove: true);
+        foreach (var o in Spawned.Where(o => !_number.ContainsKey(o.Id))) _number[o.Id] = ++_lastNumber;
+        Report($"Search target '{target.Id}' placed {at.DistanceNmTo(scene.Area.Target):0.00} nm from the chosen spot, visible: {scene.Visible}");
+        await ReadStates();
+    });
+
+    /// <summary>Puts the candidates side by side across the line of sight, so one look tells which of them appear.</summary>
+    private Task SpawnAll(string[] titles, double distanceNm, double spacingNm) => Run(async () =>
+    {
+        _rejected.Clear();
+        for (int i = 0; i < titles.Length; i++)
+            await Spawn(titles[i], "", Ahead(distanceNm, (i - (titles.Length - 1) / 2.0) * spacingNm));
+        await ReadStates();
+    });
+
+    private SimObjectPlacement Ahead(double distanceNm, double sidewaysNm)
+    {
+        var t = Monitor.Latest!;
+        double course = Navigation.Normalize((t.HeadingTrueDeg ?? 0) + _bearing);
+        return new SimObjectPlacement(t.Position.Toward(course, distanceNm).Toward(course + 90, sidewaysNm), Navigation.Normalize(course + 90));
+    }
+
+    private async Task Spawn(string title, string livery, SimObjectPlacement placement)
+    {
+        try
+        {
+            var o = await Monitor.Spawner!.SpawnAsync(title, placement, livery);
+            _number[o.Id] = ++_lastNumber;
+            Report($"Spawned #{_lastNumber} '{title}' as object {o.Id}, {DistanceText(o)} away at {Navigation.Decimal(placement.Position)}");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
+        {
+            _rejected.Add((title, ex.Message));
+            Report($"Rejected '{title}': {ex.Message}");
+        }
+    }
+
+    private async Task ReadStates()
+    {
+        // The object settles on the surface during the next frames.
+        await Task.Delay(1000);
+        foreach (var o in Spawned)
+        {
+            try
+            {
+                var s = await Monitor.Spawner!.ReadObjectAsync(o.Id);
+                double moved = s.Position.DistanceNmTo(o.Placement.Position) * 1852;
+                _states[o.Id] = FormattableString.Invariant($"{s.AltitudeFt:0} ft, ground {s.GroundAltitudeFt:0} ft, on ground {s.OnGround}, surface {s.SurfaceType}, pitch {s.PitchDeg:0}°, bank {s.BankDeg:0}°, moved {moved:0} m");
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
+            {
+                _states[o.Id] = ex.Message;
+            }
+            Report($"State '{o.Title}' ({o.Id}), {DistanceText(o)} away: {_states[o.Id]}");
+        }
+    }
+
+    private void Seen(SpawnedObject o)
+    {
+        _seen[o.Id] = $"{DistanceText(o)}, {Monitor.Latest?.AltitudeAglFt:N0} ft AGL";
+        Report($"Seen '{o.Title}' at {_seen[o.Id]}, visibility {Monitor.Latest?.VisibilityM:N0} m");
+    }
+
+    private Task Remove(SpawnedObject o) => Run(async () =>
+    {
+        await Monitor.Spawner!.RemoveAsync(o.Id);
+        Report($"Removed '{o.Title}' ({o.Id})");
+    });
+
+    private Task RemoveAll() => Run(async () =>
+    {
+        foreach (var o in Spawned) await Monitor.Spawner!.RemoveAsync(o.Id);
+        _number.Clear();
+        _states.Clear();
+        _seen.Clear();
+        _lastNumber = 0;
+        Report("Removed all objects");
+    });
+
+    private Task List(SimObjectKind kind) => Run(async () =>
+    {
+        _titles = (await Monitor.Spawner!.ListObjectsAsync(kind)).OrderBy(t => t.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        var path = Path.Combine(Path.GetDirectoryName(SkyCareerDb.DefaultPath)!, $"simobjects-{kind}.txt");
+        await File.WriteAllLinesAsync(path, _titles.Select(t => $"{t.Title}\t{t.Livery}"));
+        _listStatus = F("{0} titles, saved to {1}", _titles.Count, path);
+        Report($"Listed {_titles.Count} titles of kind {kind}, saved to {path}");
+    });
+
+    private void Use(SimObjectTitle t) => (_title, _livery) = (t.Title, t.Livery);
+
+    private Task CopyReport() => Run(() => WindowsClipboard.SetTextAsync(_report.ToString()));
+
+    private string DistanceText(SpawnedObject o) =>
+        Monitor.Latest is { } t ? $"{t.Position.DistanceNmTo(o.Placement.Position):0.00} nm" : "–";
+
+    /// <summary>Results are data for the developers, so they stay English like the log.</summary>
+    private void Report(string line)
+    {
+        _report.AppendLine(line);
+        AppLog.Info("Object spike", line);
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        _error = null;
+        _busy = true;
+        try { await action(); }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    public void Dispose() => Monitor.Changed -= OnChanged;
+}

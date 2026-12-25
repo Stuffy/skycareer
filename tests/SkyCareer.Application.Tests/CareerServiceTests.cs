@@ -65,7 +65,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
         await using (var db = _factory.CreateDbContext()) await db.Database.MigrateAsync();
 
         var content = ContentLoader.Load(FindContentRoot());
-        _svc = new CareerService(_factory, new ContentStore(content), new MissionGeneratorRegistry([new StandardMissionGenerator(), new SightseeingMissionGenerator()]));
+        _svc = new CareerService(_factory, new ContentStore(content), new MissionGeneratorRegistry([new StandardMissionGenerator(), new SightseeingMissionGenerator(), new SearchMissionGenerator()]));
         await _svc.ImportAirportsAsync(new StringReader(AirportsCsv), new StringReader(RunwaysCsv), GeoNamesCities.Read(new StringReader(CitiesTsv)));
     }
 
@@ -359,6 +359,29 @@ public sealed class CareerServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Closing_the_main_hub_hands_over_to_the_chosen_hub()
+    {
+        await NewCareer(CareerPace.Arcade);
+        await _svc.OpenHubAsync("EDDM");
+        var atMain = await _svc.AcquireAircraftAsync("c172", Ownership.Leased);
+        var atMunich = await _svc.AcquireAircraftAsync("c208b", Ownership.Leased);
+        await _svc.AssignAircraftHubAsync(atMunich.Id, "EDDM");
+
+        await Assert.ThrowsAsync<CareerException>(() => _svc.CloseHubAsync("EDDF", "EDDF"));
+        await Assert.ThrowsAsync<CareerException>(() => _svc.CloseHubAsync("EDDF", "EDDS"));   // not a hub
+        Assert.Equal(2, (await _svc.GetHubsAsync()).Count);
+
+        await _svc.CloseHubAsync("EDDF", "EDDM");
+        Assert.Equal("EDDM", (await _svc.GetCareerAsync()).HomeBase);
+        var hub = Assert.Single(await _svc.GetHubsAsync());
+        Assert.Equal(("EDDM", true), (hub.Hub.Ident, hub.Hub.IsMain));
+        Assert.Equal(new[] { atMain.Id, atMunich.Id }.Order(), hub.Aircraft.Select(a => a.Id).Order());
+        Assert.All(await _svc.GetFleetAsync(), f => Assert.Null(f.HubIdent));
+
+        await Assert.ThrowsAsync<CareerException>(() => _svc.CloseHubAsync("EDDM"));   // the last one
+    }
+
+    [Fact]
     public async Task Flights_pay_the_station_fee_and_get_hub_rates_at_hubs()
     {
         await NewCareer();
@@ -401,6 +424,51 @@ public sealed class CareerServiceTests : IAsyncLifetime
         Assert.Equal(cash - Math.Round(engineCost * HubEconomics.MaintenanceCostFactor, 0), (await _svc.GetCareerAsync()).Cash);
         Assert.Equal(career.GameTime + TimeSpan.FromHours(12), plane.UnavailableUntil);   // engine: 24 h elsewhere
     }
+
+    [Fact]
+    public async Task The_network_map_offers_hubs_and_route_destinations_by_the_quoting_rules()
+    {
+        await NewCareer(CareerPace.Arcade);
+        var germanyFar = new MapView(47, 5, 55.5, 15.5, 4);
+        var germanyNear = germanyFar with { Zoom = CareerService.MapZoomSmall };
+
+        // Zoomed out only large airports, never an existing hub; zoomed in the smaller ones too, each with its opening cost.
+        var far = await _svc.GetHubCandidatesAsync(germanyFar);
+        Assert.NotEmpty(far);
+        Assert.All(far, a => Assert.Equal(AirportSize.Large, a.Size));
+        Assert.DoesNotContain(far, a => a.Ident == "EDDF");
+        var near = await _svc.GetHubCandidatesAsync(germanyNear);
+        Assert.True(near.Count > far.Count);
+        Assert.Contains(near, a => a.Size != AirportSize.Large);
+        Assert.All(near, a => Assert.Equal(HubEconomics.OpeningCost(a.Size), a.Cost));
+        Assert.Empty(await _svc.GetHubCandidatesAsync(new MapView(-10, 100, -5, 110, 8)));
+        await _svc.OpenHubAsync("EDDM");
+        Assert.DoesNotContain(await _svc.GetHubCandidatesAsync(germanyNear), a => a.Ident == "EDDM");
+
+        // Route destinations: what QuoteRouteAsync accepts, flyable when the quote names an aircraft of the fleet.
+        await _svc.AcquireAircraftAsync("c208b", Ownership.Rented);
+        Assert.Empty(await _svc.GetRouteCandidatesAsync("EDDS", germanyNear));   // not a hub
+        var destinations = await _svc.GetRouteCandidatesAsync("EDDF", germanyNear);
+        Assert.Contains(destinations, a => a.Ident == "EDDM");
+        Assert.DoesNotContain(destinations, a => a.Ident == "EDDF");
+        foreach (var d in destinations.Take(8))
+        {
+            var quote = await _svc.QuoteRouteAsync("EDDF", d.Ident);
+            Assert.Equal((quote.Cost, quote.Aircraft.Count > 0), (d.Cost, d.Flyable));
+            Assert.Equal(quote.DistanceNm, d.DistanceNm!.Value, 6);
+        }
+        await _svc.OpenRouteAsync("EDDF", "EDDM", "scheduled_regional");
+        Assert.DoesNotContain(await _svc.GetRouteCandidatesAsync("EDDF", germanyNear), a => a.Ident == "EDDM");
+    }
+
+    [Theory]
+    [InlineData(10, 0, 20, true)]
+    [InlineData(-150, 170, -160, false)]
+    [InlineData(175, 170, 190, true)]          // a view across the antimeridian, as Leaflet reports it
+    [InlineData(-175, 170, 190, true)]
+    [InlineData(-175, -370, -10, true)]        // wider than the world
+    public void Map_longitudes_wrap_around_the_world(double lon, double west, double east, bool inside) =>
+        Assert.Equal(inside, CareerService.InLongitudes(lon, west, east));
 
     [Fact]
     public async Task Routes_put_scheduled_round_trips_on_the_market_and_build_demand()
@@ -603,6 +671,60 @@ public sealed class CareerServiceTests : IAsyncLifetime
         // Rentals and profiles without a known delivery airport are ready at the home base at once.
         Assert.True((await _svc.AcquireAircraftAsync("c208b", Ownership.Rented)).IsAvailable((await _svc.GetCareerAsync()).GameTime));
         Assert.True(cash > (await _svc.GetCareerAsync()).Cash);
+    }
+
+    [Fact]
+    public async Task A_new_aircraft_comes_from_the_delivery_centre_nearest_to_the_home_base()
+    {
+        await NewCareer(CareerPace.Arcade);
+        await AddAirportAsync("KIDP", 39.8255, -86.2961);   // the Skyhawk's factory in Indiana
+        await AddAirportAsync("EDDL", 51.2895, 6.7668, AirportSize.Large);
+        await AddAirportAsync("WSSL", 1.4156, 103.8667);
+        Assert.Contains("EDDL", _svc.Profile("c172").DeliveryCentres);
+
+        var quote = await _svc.QuoteDeliveryAsync("c172");
+        Assert.Equal("EDDL", quote.From!.Ident);
+        Assert.Empty(quote.Stops);
+        // A used aircraft still comes from its seller.
+        Assert.Equal("KIDP", (await _svc.QuoteDeliveryAsync("c172", "KIDP")).From!.Ident);
+        // A centre that is the home base: ready there at once.
+        await _svc.OpenHubAsync("EDDL");
+        await _svc.SetMainHubAsync("EDDL");
+        Assert.False((await _svc.QuoteDeliveryAsync("c172")).Needed);
+    }
+
+    [Fact]
+    public async Task A_new_aircraft_goes_to_the_chosen_hub()
+    {
+        await NewCareer(CareerPace.Arcade);
+        await _svc.OpenHubAsync("EDDM");
+        await AddAirportAsync("EDMA", 48.4253, 10.9317);   // Augsburg, delivery airport of the H145
+        var toMain = await _svc.QuoteDeliveryAsync("h145");
+        var toMunich = await _svc.QuoteDeliveryAsync("h145", hubIdent: "eddm");
+        Assert.Equal(("EDDF", "EDDM"), (toMain.Hub.Ident, toMunich.Hub.Ident));
+        Assert.True(toMunich.Delivery!.Total < toMain.Delivery!.Total);
+
+        var delivered = await _svc.AcquireAircraftAsync("h145", Ownership.Leased, hubIdent: "EDDM");
+        Assert.Equal(("EDDM", "EDDM"), (delivered.Location, delivered.HubIdent));
+        Assert.Contains(await _svc.GetLedgerAsync(), l => l.Description.StartsWith("Delivery flight") && l.Amount == -Math.Round(toMunich.Delivery.Total, 0));
+
+        var pickedUp = await _svc.AcquireAircraftAsync("h145", Ownership.Leased, delivery: DeliveryMode.PickUp, hubIdent: "EDDM");
+        Assert.Equal(("EDMA", "EDDM"), (pickedUp.Location, pickedUp.HubIdent));
+        Assert.Equal("EDDM", (await _svc.GetContractsAsync(ContractStatus.Accepted)).Single(c => c.AircraftId == pickedUp.Id).Destination);
+
+        var rented = await _svc.AcquireAircraftAsync("c208b", Ownership.Rented, hubIdent: "EDDM");
+        Assert.Equal(("EDDM", "EDDM"), (rented.Location, rented.HubIdent));
+        // The main hub is stored as null, like everywhere else.
+        Assert.Null((await _svc.AcquireAircraftAsync("c208b", Ownership.Rented, hubIdent: "EDDF")).HubIdent);
+
+        int fleet = (await _svc.GetFleetAsync()).Count;
+        await Assert.ThrowsAsync<CareerException>(() => _svc.AcquireAircraftAsync("c208b", Ownership.Rented, hubIdent: "EDDS"));   // not a hub
+        Assert.Equal(fleet, (await _svc.GetFleetAsync()).Count);
+
+        var listing = (await _svc.GetUsedMarketAsync()).Where(l => l.SellerIdent != "EDDM").MinBy(l => l.Price)!;
+        var used = await _svc.BuyUsedAircraftAsync(listing.Key, hubIdent: "EDDM");
+        Assert.Equal(("EDDM", "EDDM"), (used.Location, used.HubIdent));
+        Assert.False(used.IsAvailable((await _svc.GetCareerAsync()).GameTime));
     }
 
     [Fact]
@@ -910,12 +1032,157 @@ public sealed class CareerServiceTests : IAsyncLifetime
         Assert.Contains(s.Notes, n => n.Contains("only recorded from the app restart"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_search_is_flown_found_and_rescued_across_an_app_restart(bool withJournal)
+    {
+        await NewCareer();
+        await _svc.AcquireAircraftAsync("h145", Ownership.Rented);
+        await _svc.SearchMarketAsync(new MissionSearch { MissionTypeIds = new HashSet<string> { "sar_land" } }, rng: new Random(4));
+        var offer = (await OffersAsync()).First(o => o.SearchArea is { RescuePossible: true });
+        Assert.Equal(offer.Origin, offer.Destination);
+        await _svc.AcceptAsync(offer.Id);
+        var job = (await _svc.GetContractsAsync(ContractStatus.Accepted)).Single();
+        var target = job.SearchArea!.Target;
+
+        var home = (await _svc.FindAirportAsync(job.Origin))!.Position;
+        var sheet = _svc.BuildLoadSheet(job, _svc.Profile("h145"));
+        var parked = new Telemetry
+        {
+            Timestamp = DateTimeOffset.UtcNow, Latitude = home.Latitude, Longitude = home.Longitude, OnGround = true, ParkingBrake = true,
+            AircraftTitle = "Airbus H145", PayloadKg = sheet.SimPayload.Kg, FuelKg = sheet.Fuel.Block.Kg,
+            TotalWeightKg = 1919 + sheet.SimPayload.Kg + sheet.Fuel.Block.Kg
+        };
+        var host = new FakeHost();
+        var automation = new FlightAutomation(_svc, host);
+        host.Feed(parked);
+        await automation.TickAsync();
+        Assert.Equal(job.Id, host.ContractId);
+
+        static int Seconds(GeoPosition a, GeoPosition b) => (int)Math.Ceiling(a.DistanceNmTo(b) / 120 * 3600);
+        var climb = Segment(parked with { Timestamp = parked.Timestamp.AddSeconds(5) }, 60, t => t with { OnGround = false, ParkingBrake = false, AnyEngineRunning = true, VerticalSpeedFpm = 500, AltitudeFt = 100, AltitudeAglFt = 100 }).ToList();
+        foreach (var t in Segment(parked, 5, t => t).Concat(climb)) host.Feed(t);
+        await automation.TickAsync();
+        Assert.Equal(ContractStatus.InProgress, (await _svc.GetContractsAsync(ContractStatus.InProgress)).Single().Status);
+        await automation.TickAsync();
+
+        var announced = new List<SearchProgress>();
+        automation.SearchAdvanced += (_, p) => announced.Add(p);
+        var outbound = Segment(climb[^1], Seconds(home, target), t => t with { GroundSpeedKt = 120, VerticalSpeedFpm = 0, AltitudeFt = 500, AltitudeAglFt = 500 }, target).ToList();
+        foreach (var t in outbound) host.Feed(t);
+        await automation.TickAsync();
+        Assert.True(Assert.Single(announced).Found);
+        Assert.Contains(host.Log, l => l.StartsWith("Target sighted"));
+        var stored = (await _svc.GetContractsAsync(ContractStatus.InProgress)).Single();
+        Assert.True(SearchProgress.Parse(stored.SearchState) is { Found: true, Rescued: false });
+
+        // The helicopter stands next to them with its engines off, and the app is restarted.
+        var field = Segment(outbound[^1], 50, t => t with { OnGround = true, GroundSpeedKt = 0, AltitudeFt = 0, AltitudeAglFt = 0, TouchdownVsFpm = -80, AnyEngineRunning = false, ParkingBrake = true }).ToList();
+        foreach (var t in field) host.Feed(t);
+        await automation.TickAsync();
+        Assert.Null(automation.LastSettlement);   // not the end of the flight
+        var restarted = new FakeHost { Journal = withJournal ? [.. host.Journal] : [] };
+        var automation2 = new FlightAutomation(_svc, restarted);
+        var waiting = Segment(field[^1], 90, t => t).ToList();
+        restarted.Feed(waiting[0]);
+        await automation2.TickAsync();
+        Assert.Equal(job.Id, restarted.ContractId);
+        Assert.True(restarted.Search is { Found: true });
+        foreach (var t in waiting.Skip(1)) restarted.Feed(t);
+        await automation2.TickAsync();
+        Assert.True(restarted.Search is { Rescued: true });
+        Assert.Null(automation2.LastSettlement);
+
+        var back = Segment(waiting[^1], Seconds(target, home), t => t with { OnGround = false, AnyEngineRunning = true, ParkingBrake = false, GroundSpeedKt = 120, AltitudeFt = 500, AltitudeAglFt = 500, PayloadKg = t.PayloadKg + 80 * job.SearchArea!.People, TouchdownVsFpm = 0 }, home).ToList();
+        var landed = Segment(back[^1], 60, t => t with { OnGround = true, GroundSpeedKt = 0, AltitudeFt = 0, AltitudeAglFt = 0, TouchdownVsFpm = -90, AnyEngineRunning = false, ParkingBrake = true });
+        foreach (var t in back.Concat(landed)) restarted.Feed(t);
+        Assert.Empty(restarted.Summarize()!.Violations);
+        await automation2.TickAsync();
+
+        var s = automation2.LastSettlement!;
+        Assert.Equal(FlightOutcome.Completed, s.Outcome);
+        Assert.Equal(job.Payout, s.Lines.Single(l => l.Category == LedgerCategory.MissionRevenue).Amount);
+        Assert.Contains(s.Lines, l => l.Description.StartsWith("Rescue bonus") && l.Amount == Math.Round(job.Payout * 1.3m, 0) - job.Payout);
+        Assert.Equal(job.Origin, (await _svc.GetFleetAsync()).Single().Location);
+    }
+
+    private sealed class SceneHost(Guid job, SearchArea area) : ISearchSceneHost
+    {
+        public FlightSession Session { get; } = Searching(area);
+        public ISimObjectSpawner? Spawner { get; set; }
+        public Telemetry? Latest { get; private set; }
+        public Guid? ContractId { get; set; } = job;
+        public (SearchArea, SearchProgress, double)? SearchStatus => Session.Search is { } s ? (s.Area, s.Progress, s.RescueShare) : null;
+        public bool MoveSearchTarget(GeoPosition position) => Session.Search!.MoveTarget(position);
+        private static FlightSession Searching(SearchArea area)
+        {
+            var s = new FlightSession();
+            s.SetSearch(area);
+            return s;
+        }
+        private DateTimeOffset _time = DateTimeOffset.UnixEpoch;
+        public void At(GeoPosition p, bool onGround = false, int seconds = 1)
+        {
+            for (int i = 0; i < seconds; i++)
+                Session.Process(Latest = new Telemetry { Timestamp = _time = _time.AddSeconds(1), Latitude = p.Latitude, Longitude = p.Longitude, OnGround = onGround, AltitudeAglFt = onGround ? 0 : 500 });
+        }
+    }
+
+    [Fact]
+    public async Task The_target_appears_when_the_aircraft_gets_near_and_is_gone_after_the_flight()
+    {
+        await NewCareer();
+        await _svc.AcquireAircraftAsync("h145", Ownership.Rented);
+        await _svc.SearchMarketAsync(new MissionSearch { MissionTypeIds = new HashSet<string> { "sar_land" } }, rng: new Random(4));
+        var job = (await OffersAsync()).First(o => o.SearchArea is { RescuePossible: true });
+        await _svc.AcceptAsync(job.Id);
+        var area = job.SearchArea!;
+        var target = area.Target;
+
+        var sim = new SearchSceneTests.FakeSim { Water = p => p.DistanceNmTo(target) < 0.1 };
+        var host = new SceneHost(job.Id, area) { Spawner = sim };
+        var scenes = new SearchSceneService(_svc, host, TimeSpan.Zero);
+        host.At(target.Toward(0, 10));
+        await scenes.TickAsync();
+        Assert.Empty(sim.Spawned);
+
+        // Near: it stands on dry land now, and tracker and job know the new place.
+        host.At(target.Toward(0, 3.5));
+        await scenes.TickAsync();
+        Assert.Equal(1 + area.People, sim.Spawned.Count);
+        var moved = host.Session.Search!.Area.Target;
+        Assert.InRange(moved.DistanceNmTo(target), 0.15, 0.25);
+        await using (var db = _factory.CreateDbContext())
+            Assert.InRange((await db.Contracts.SingleAsync(c => c.Id == job.Id)).SearchArea!.Target.DistanceNmTo(moved), 0, 0.001);
+        Assert.False(scenes.TargetMissing);
+
+        // The connection is lost and comes back: the objects are gone with it and are created again.
+        host.Spawner = null;
+        await scenes.TickAsync();
+        var sim2 = new SearchSceneTests.FakeSim();
+        host.Spawner = sim2;
+        await scenes.TickAsync();
+        Assert.Equal(1 + area.People, sim2.Spawned.Count);
+
+        // Once aboard the people no longer stand there.
+        host.At(moved.Toward(0, 0.02));
+        host.At(moved.Toward(0, 0.02), onGround: true, seconds: 90);
+        Assert.True(host.Session.Search.Rescued);
+        await scenes.TickAsync();
+        Assert.Single(sim2.Spawned);
+
+        host.ContractId = null;
+        await scenes.TickAsync();
+        Assert.Empty(sim2.Spawned);
+    }
+
     /// <summary>
-    /// Offers that can be accepted (a package's return leg comes with its outbound), single jobs first so flows that
-    /// take the first offer don't depend on whether a package was drawn.
+    /// Offers that can be accepted (a package's return leg comes with its outbound), single jobs from A to B first so flows that
+    /// take the first offer don't depend on whether a package, round trip or search was drawn.
     /// </summary>
     private async Task<List<MissionContract>> OffersAsync() =>
-        (await _svc.GetContractsAsync(ContractStatus.Offered)).Where(o => !o.IsFollowUpLeg).OrderBy(o => o.PackageId is not null).ToList();
+        (await _svc.GetContractsAsync(ContractStatus.Offered)).Where(o => !o.IsFollowUpLeg).OrderBy(o => o.PackageId is not null || o.Origin == o.Destination).ToList();
 
     /// <summary>Stands in for the app's flight monitor: feeds telemetry into a real <see cref="FlightSession"/>.</summary>
     private sealed class FakeHost : IFlightSessionHost
@@ -932,6 +1199,8 @@ public sealed class CareerServiceTests : IAsyncLifetime
         public List<Telemetry> Journal { get; init; } = [];
         public void BeginFlight(Guid? contractId = null) { _session = new FlightSession(); ContractId = contractId; Live = true; Journal.Clear(); }
         public void SetWaypoints(IReadOnlyList<TourWaypoint> waypoints) => _session?.SetWaypoints(waypoints);
+        public void SetSearch(SearchArea search) => _session?.SetSearch(search);
+        public SearchProgress? Search => _session?.Search?.Progress;
         public void EndFlight() { _session = null; ContractId = null; Live = true; Journal.Clear(); }
         public FlightSummary? Summarize() => _session?.Summarize();
         public Task<string?> SaveTrackAsync(string name) => Task.FromResult<string?>(null);
@@ -940,10 +1209,12 @@ public sealed class CareerServiceTests : IAsyncLifetime
         public Task<AircraftWear?> ReadWearAsync() => Task.FromResult(Wear);
         void IFlightSessionHost.Log(string message) => Log.Add(message);
 
-        public bool ResumeFlight(Guid contractId, DateTimeOffset startedAt, double? fuelAtBlockOffKg = null, bool live = true)
+        public bool ResumeFlight(Guid contractId, DateTimeOffset startedAt, double? fuelAtBlockOffKg = null, bool live = true,
+            SearchArea? search = null, SearchProgress? searchSoFar = null)
         {
             if (Journal.Count == 0 && (Latest is null || !live)) return false;
             var session = new FlightSession();
+            if (search is not null) session.SetSearch(search, Journal.Count == 0 ? searchSoFar : null);
             foreach (var t in Journal) session.Process(t);
             if (Journal.Count == 0) session.Resume(Latest!, startedAt, fuelAtBlockOffKg);
             else session.ContinueAfterRestart(startedAt);
@@ -956,10 +1227,11 @@ public sealed class CareerServiceTests : IAsyncLifetime
         /// <summary>False while a job is settled from its journal alone: fed telemetry is then ignored.</summary>
         public bool Live { get; private set; } = true;
 
-        public JournalEnd? ReadJournalEnd(Guid contractId)
+        public JournalEnd? ReadJournalEnd(Guid contractId, SearchArea? search = null)
         {
             if (Journal.Count == 0) return null;
             var session = new FlightSession();
+            if (search is not null) session.SetSearch(search);
             foreach (var t in Journal) session.Process(t);
             return new JournalEnd(Journal[^1], session.Phases.Phase);
         }
@@ -990,22 +1262,24 @@ public sealed class CareerServiceTests : IAsyncLifetime
         }
     }
 
-    private async Task<(FlightAutomation Automation, FakeHost Host, MissionContract Job, Telemetry Parked)> ArmedCaravanJobAsync(string title, AircraftWear? wear = null, Ownership ownership = Ownership.Rented)
+    private async Task<(FlightAutomation Automation, FakeHost Host, MissionContract Job, Telemetry Parked)> ArmedCaravanJobAsync(string title, AircraftWear? wear = null, Ownership ownership = Ownership.Rented,
+        string profileId = "c208b", string missionTypeId = "cargo_feeder")
     {
         await NewCareer();
-        await _svc.AcquireAircraftAsync("c208b", ownership);
-        await _svc.SearchMarketAsync(new MissionSearch { MissionTypeIds = new HashSet<string> { "cargo_feeder" } }, rng: new Random(4));
-        var job = (await OffersAsync()).OrderBy(o => o.DistanceNm).First();
+        await _svc.AcquireAircraftAsync(profileId, ownership);
+        await _svc.SearchMarketAsync(new MissionSearch { MissionTypeIds = new HashSet<string> { missionTypeId } }, rng: new Random(4));
+        var job = (await OffersAsync()).Where(o => o.PackageId is null).OrderBy(o => o.DistanceNm).First();
         await _svc.AcceptAsync(job.Id);
         job = (await _svc.GetContractsAsync(ContractStatus.Accepted)).Single();
 
-        var sheet = _svc.BuildLoadSheet(job, _svc.Profile("c208b"));
+        var profile = _svc.Profile(profileId);
+        var sheet = _svc.BuildLoadSheet(job, profile);
         var eddf = (await _svc.FindAirportAsync("EDDF"))!;
         var parked = new Telemetry
         {
             Timestamp = new DateTimeOffset(2026, 10, 27, 8, 0, 0, TimeSpan.Zero), Latitude = eddf.Position.Latitude, Longitude = eddf.Position.Longitude,
             OnGround = true, ParkingBrake = true, AircraftTitle = title, PayloadKg = sheet.SimPayload.Kg, FuelKg = sheet.Fuel.Block.Kg,
-            TotalWeightKg = 2145 + sheet.SimPayload.Kg + sheet.Fuel.Block.Kg
+            TotalWeightKg = profile.OperatingEmptyKg + sheet.SimPayload.Kg + sheet.Fuel.Block.Kg
         };
         var host = new FakeHost { Wear = wear };
         var automation = new FlightAutomation(_svc, host);
@@ -1373,6 +1647,25 @@ public sealed class CareerServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_vertical_takeoff_starts_the_job_without_a_takeoff_roll()
+    {
+        var (automation, host, job, parked) = await ArmedCaravanJobAsync("Cessna 208B Grand Caravan EX");
+        foreach (var t in Segment(parked, 20, t => t with { AnyEngineRunning = true })) host.Feed(t);
+        await automation.TickAsync();
+        var hover = Segment(host.Latest!, 20, t => t with { OnGround = false, AltitudeFt = 6, AltitudeAglFt = 6 }).ToList();
+        foreach (var t in hover) host.Feed(t);
+        await automation.TickAsync();
+        Assert.Equal(ContractStatus.Accepted, (await _svc.GetContractsAsync(ContractStatus.Accepted)).Single().Status);   // hover check only
+
+        foreach (var t in Segment(hover[^1], 10, t => t with { AltitudeFt = 200, AltitudeAglFt = 200, VerticalSpeedFpm = 500 })) host.Feed(t);
+        await automation.TickAsync();
+        var started = Assert.Single(await _svc.GetContractsAsync(ContractStatus.InProgress));
+        Assert.Equal(job.Id, started.Id);
+        Assert.Null(started.DepartureIssues);
+        Assert.Equal(parked.FuelKg, started.FuelAtBlockOffKg);
+    }
+
+    [Fact]
     public async Task With_two_aircraft_the_job_of_the_loaded_type_is_armed()
     {
         var (automation, host, caravan, kingAir, parked) = await TwoAircraftAsync();
@@ -1396,8 +1689,8 @@ public sealed class CareerServiceTests : IAsyncLifetime
     {
         var (automation, host, caravan, kingAir, parked) = await TwoAircraftAsync();
         await automation.TickAsync();
-        // GSX deboarding never starts and the app is closed while the settlement waits for it.
-        automation.GroundServices = _ => GroundServiceState.NotStarted;
+        // GSX deboarding never ends and the app is closed while the settlement waits for it.
+        automation.GroundServices = _ => GroundServiceState.InProgress;
         await FlyCaravanJobAsync(automation, host, caravan, parked);
         Assert.Equal(FlightPhase.Arrived, host.Phase);
         Assert.Null(automation.LastSettlement);
@@ -1461,7 +1754,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     {
         var lookup = new FakeIlsLookup(new() { ["EDDM"] = true });
         var svc = new CareerService(_factory, new ContentStore(ContentLoader.Load(FindContentRoot())),
-            new MissionGeneratorRegistry([new StandardMissionGenerator(), new SightseeingMissionGenerator()]), lookup);
+            new MissionGeneratorRegistry([new StandardMissionGenerator(), new SightseeingMissionGenerator(), new SearchMissionGenerator()]), lookup);
 
         Assert.Equal(2, await svc.CheckAirportsInSimAsync(["EDDM", "edgz", "XXXX"]));
         var airports = await svc.GetAirportsAsync(["EDDM", "EDGZ", "EDDS"]);
@@ -1696,7 +1989,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     [Fact]
     public async Task With_gsx_the_settlement_waits_for_deboarding()
     {
-        var (automation, host, job, parked) = await ArmedCaravanJobAsync("Cessna 208B Grand Caravan EX");
+        var (automation, host, job, parked) = await ArmedCaravanJobAsync("King Air 350", profileId: "kingair350", missionTypeId: "air_taxi");
         var gsx = GroundServiceState.NotStarted;
         automation.GroundServices = _ => gsx;
         await FlyCaravanJobAsync(automation, host, job, parked);
@@ -1728,7 +2021,7 @@ public sealed class CareerServiceTests : IAsyncLifetime
     [Fact]
     public async Task Without_gsx_deboarding_the_settlement_follows_after_a_timeout_or_on_request()
     {
-        var (automation, host, job, parked) = await ArmedCaravanJobAsync("Cessna 208B Grand Caravan EX");
+        var (automation, host, job, parked) = await ArmedCaravanJobAsync("King Air 350", profileId: "kingair350", missionTypeId: "air_taxi");
         automation.GroundServices = _ => GroundServiceState.NotStarted;
         await FlyCaravanJobAsync(automation, host, job, parked);
         Assert.Null(automation.LastSettlement);
@@ -1738,13 +2031,30 @@ public sealed class CareerServiceTests : IAsyncLifetime
         Assert.NotNull(automation.LastSettlement);
 
         // Second flight: nobody starts GSX deboarding, the timeout settles it.
-        var (automation2, host2, job2, parked2) = await ArmedCaravanJobAsync("Cessna 208B Grand Caravan EX");
+        var (automation2, host2, job2, parked2) = await ArmedCaravanJobAsync("King Air 350", profileId: "kingair350", missionTypeId: "air_taxi");
         automation2.GroundServices = _ => GroundServiceState.NotStarted;
         await FlyCaravanJobAsync(automation2, host2, job2, parked2);
         Assert.Null(automation2.LastSettlement);
         host2.Feed(host2.Latest! with { Timestamp = host2.Latest!.Timestamp + FlightAutomation.DeboardingStartTimeout });
         await automation2.TickAsync();
         Assert.NotNull(automation2.LastSettlement);
+    }
+
+    [Fact]
+    public async Task A_light_aircraft_only_waits_for_a_gsx_deboarding_that_is_running()
+    {
+        // Below 5.7 t nobody expects GSX deboarding: settled once parked.
+        var (automation, host, job, parked) = await ArmedCaravanJobAsync("Cessna 208B Grand Caravan EX");
+        automation.GroundServices = _ => GroundServiceState.NotStarted;
+        await FlyCaravanJobAsync(automation, host, job, parked);
+        Assert.NotNull(automation.LastSettlement);
+
+        // Started by the pilot anyway: then it is waited for.
+        var (automation2, host2, job2, parked2) = await ArmedCaravanJobAsync("Cessna 208B Grand Caravan EX");
+        automation2.GroundServices = _ => GroundServiceState.InProgress;
+        await FlyCaravanJobAsync(automation2, host2, job2, parked2);
+        Assert.Null(automation2.LastSettlement);
+        Assert.Contains("GSX deboarding", automation2.Waiting);
     }
 
 

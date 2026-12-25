@@ -54,6 +54,7 @@ public sealed class SkyCareerDb(DbContextOptions<SkyCareerDb> options) : DbConte
             e.HasIndex(x => new { x.CareerId, x.MarketStream });
             e.Property(x => x.MarketStream).HasMaxLength(32);
             e.Ignore(x => x.WaypointList);
+            e.Ignore(x => x.SearchArea);
             e.HasOne<Career>().WithMany().HasForeignKey(x => x.CareerId).OnDelete(DeleteBehavior.Cascade);
         });
 

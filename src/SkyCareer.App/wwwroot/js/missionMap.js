@@ -5,6 +5,18 @@ window.skyMap = (() => {
     // labels: translated layer names { dark, streets, terrain } from MissionMap.razor.
     function init(elementId, dotNetRef, labels) {
         if (maps[elementId]) return;
+        maps[elementId] = {
+            map: createMap(elementId, labels),
+            dotNetRef,
+            live: null,
+            pins: [],
+            fitted: false
+        };
+        maps[elementId].layers = L.layerGroup().addTo(maps[elementId].map);
+    }
+
+    // A Leaflet map with the keyless base layers and a layer switch.
+    function createMap(elementId, labels) {
         // Canvas renderer with a click tolerance so thin route lines are easy to hit.
         const map = L.map(elementId, { worldCopyJump: true, zoomControl: true, renderer: L.canvas({ tolerance: 8 }) }).setView([50, 10], 5);
         // Keyless tile sources only (CARTO's basemaps now require an API key). Dark is the default to match the app.
@@ -27,15 +39,78 @@ window.skyMap = (() => {
         };
         baseLayers[dark].addTo(map);
         L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
+        return map;
+    }
 
-        maps[elementId] = {
-            map,
-            dotNetRef,
-            layers: L.layerGroup().addTo(map),
-            live: null,
-            pins: [],
-            fitted: false
+    // Airport picker (hubs page): the network (hubs, routes) plus candidate airports of the current view. Blazor asks for
+    // the candidates whenever the view changes (OnViewChanged) and gets clicks back (OnAirportPicked, OnHubClicked).
+    function initPicker(elementId, dotNetRef, labels) {
+        if (maps[elementId]) return;
+        const map = createMap(elementId, labels);
+        const m = maps[elementId] = {
+            map, dotNetRef, picker: true, fitted: false, timer: null,
+            candidates: L.layerGroup().addTo(map),
+            network: L.layerGroup().addTo(map)
         };
+        map.on('moveend', () => {
+            clearTimeout(m.timer);
+            m.timer = setTimeout(() => reportView(m), 250);
+        });
+    }
+
+    function reportView(m) {
+        const b = m.map.getBounds();
+        m.dotNetRef.invokeMethodAsync('OnViewChanged', b.getSouth(), b.getWest(), b.getNorth(), b.getEast(), m.map.getZoom());
+    }
+
+    // data: { hubs: [{ ident, lat, lon, label, main }], routes: [{ from, to, label }] }. Zooms to the hubs the first time.
+    function setNetwork(elementId, data) {
+        const m = maps[elementId];
+        if (!m) return;
+        m.network.clearLayers();
+        const bounds = [];
+        for (const r of data.routes) {
+            L.polyline([r.from, r.to], { color: '#ffb300', weight: 3, opacity: 0.9, interactive: false }).addTo(m.network);
+            L.circleMarker(r.to, { radius: 5, color: '#ffffff', weight: 1.5, fillColor: '#ffb300', fillOpacity: 1 })
+                .addTo(m.network).bindTooltip(r.label);
+            bounds.push(r.from, r.to);
+        }
+        // Hubs are DOM markers in the marker pane, above the canvas with the candidates, so a candidate next to a hub
+        // never takes the hub's click.
+        for (const h of data.hubs) {
+            const size = h.main ? 20 : 16;
+            const icon = L.divIcon({
+                className: 'sc-hub-pin', iconSize: [size, size], iconAnchor: [size / 2, size / 2],
+                html: `<div style="width:${size}px;height:${size}px;box-sizing:border-box;border-radius:50%;border:2.5px solid #fff;background:${h.main ? '#ffb300' : '#ff8f00'};cursor:pointer"></div>`
+            });
+            const marker = L.marker([h.lat, h.lon], { icon, zIndexOffset: 1000 }).addTo(m.network);
+            marker.bindTooltip(h.label, { permanent: true, direction: 'right', offset: [size / 2, 0] });
+            marker.on('click', () => m.dotNetRef.invokeMethodAsync('OnHubClicked', h.ident));
+            bounds.push([h.lat, h.lon]);
+        }
+        // The page may draw before its hubs are loaded: zoom once there is something to show.
+        if (!m.fitted && bounds.length > 0) {
+            m.fitted = true;
+            if (bounds.length > 1) m.map.fitBounds(bounds, { padding: [40, 40], maxZoom: 7 });
+            else m.map.setView(bounds[0], 6);
+            reportView(m);
+        }
+    }
+
+    // list: [{ ident, lat, lon, size (0 small … 2 large), color, label }]; selected: ident or null.
+    function setCandidates(elementId, list, selected) {
+        const m = maps[elementId];
+        if (!m) return;
+        m.candidates.clearLayers();
+        for (const a of list) {
+            const chosen = a.ident === selected;
+            const marker = L.circleMarker([a.lat, a.lon], {
+                radius: 3 + a.size * 1.5 + (chosen ? 3 : 0), color: chosen ? '#ffffff' : a.color, weight: chosen ? 3 : 1,
+                fillColor: a.color, fillOpacity: chosen ? 1 : 0.75
+            }).addTo(m.candidates);
+            marker.bindTooltip(a.label);
+            marker.on('click', () => m.dotNetRef.invokeMethodAsync('OnAirportPicked', a.ident));
+        }
     }
 
     // Aircraft markers are drawn above the destination pins, so an aircraft parked at an airport that is also a
@@ -75,6 +150,51 @@ window.skyMap = (() => {
         </div>`;
     }
 
+    // Southwest and northeast corner of the square around a search circle.
+    function circleCorners(c) {
+        const dLat = c.radiusNm / 60, dLon = dLat / Math.max(0.01, Math.cos(c.lat * Math.PI / 180));
+        return [[c.lat - dLat, c.lon - dLon], [c.lat + dLat, c.lon + dLon]];
+    }
+
+    function searchCircle(c, color) {
+        return L.circle([c.lat, c.lon], { radius: c.radiusNm * 1852, color, weight: 2, dashArray: '8 6', opacity: 0.95, fillOpacity: 0.06 });
+    }
+
+    // The running search: what was searched (a size x size grid of 0/1 from the northwest corner) as a tinted picture over
+    // the circle, and the target once it was sighted (the app doesn't send it before).
+    function setSearch(elementId, s) {
+        const m = maps[elementId];
+        if (!m) return;
+        if (m.search) { m.search.remove(); m.search = null; }
+        if (!s) return;
+        m.search = L.layerGroup().addTo(m.map);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = s.size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#4fc3f7';
+        for (let i = 0; i < s.searched.length; i++) {
+            if (s.searched[i] === '1') ctx.fillRect(i % s.size, Math.floor(i / s.size), 1, 1);
+        }
+        const corners = circleCorners(s);
+        L.imageOverlay(canvas.toDataURL(), corners, { opacity: 0.3, interactive: false }).addTo(m.search);
+        const ring = searchCircle(s, '#4fc3f7');
+        ring.options.interactive = false;
+        ring.addTo(m.search);
+        if (s.target) {
+            L.circleMarker(s.target, { radius: 8, color: '#ffffff', weight: 2, fillColor: '#ff5252', fillOpacity: 1 })
+                .bindTooltip(s.label, { permanent: true, direction: 'right', offset: [8, 0] }).addTo(m.search);
+        }
+        // A map without jobs follows the search: first the way there, then, once inside, the circle alone.
+        if (!m.fitted) {
+            m.map.fitBounds(m.live ? [...corners, m.live.getLatLng()] : corners, { padding: [20, 20], maxZoom: 12 });
+            m.fitted = true;
+            m.zoomToCircle = !s.reached;
+        } else if (s.reached && m.zoomToCircle) {
+            m.map.fitBounds(corners, { padding: [20, 20], maxZoom: 14 });
+            m.zoomToCircle = false;
+        }
+    }
+
     function update(elementId, data) {
         const m = maps[elementId];
         if (!m) return;
@@ -99,6 +219,10 @@ window.skyMap = (() => {
                 // Accepted jobs: the arrival radius (3 nm) the settlement checks the parking position against.
                 if (o.accepted) {
                     L.circle(o.to, { radius: 5556, color: o.color, weight: 1.5, opacity: 0.9, fillOpacity: 0.08, interactive: false }).addTo(m.layers);
+                }
+                if (o.circle) {
+                    searchCircle(o.circle, o.color).addTo(m.layers).bindTooltip(o.circle.label, { sticky: true });
+                    bounds.push(...circleCorners(o.circle));
                 }
                 // Waypoints of a round trip: small rings along the path.
                 for (const p of (o.path || []).slice(1, -1)) {
@@ -175,6 +299,16 @@ window.skyMap = (() => {
         if (m) m.fitted = false;
     }
 
+    // Regional view around an aircraft: about 180 nm to the north and south on the jobs page's map.
+    const focusZoom = 6;
+
+    function focus(elementId, lat, lon) {
+        const m = maps[elementId];
+        if (!m) return;
+        m.fitted = true;
+        m.map.setView([lat, lon], focusZoom);
+    }
+
     function setAircraft(elementId, lat, lon, label) {
         const m = maps[elementId];
         if (!m) return;
@@ -209,6 +343,7 @@ window.skyMap = (() => {
     function dispose(elementId) {
         const m = maps[elementId];
         if (!m) return;
+        clearTimeout(m.timer);
         m.map.remove();
         delete maps[elementId];
     }
@@ -218,5 +353,5 @@ window.skyMap = (() => {
         document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
-    return { init, update, fit, setAircraft, invalidate, dispose, scrollToElement };
+    return { init, update, fit, focus, setAircraft, setSearch, invalidate, dispose, scrollToElement, initPicker, setNetwork, setCandidates };
 })();

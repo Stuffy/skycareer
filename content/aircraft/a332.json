@@ -4,6 +4,7 @@
   "name": "Airbus A330-200",
   "icaoType": "A332",
   "deliveryAirport": "LFBO",
+  "deliveryCentres": ["ZBTJ"],
   "simMatch": ["A330-200", "A332"],
   "simBriefAirframe": "A332",
   "operatingEmptyKg": 122415,

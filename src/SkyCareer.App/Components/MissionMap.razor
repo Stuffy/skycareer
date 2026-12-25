@@ -12,6 +12,9 @@
     /// <summary>A fleet aircraft on the map (green = available, red = in maintenance).</summary>
     public sealed record FleetPoint(double Lat, double Lon, string Label, bool Available);
 
+    /// <summary>The aircraft the map centres on; a new value (another aircraft or a new position) moves the map there.</summary>
+    public sealed record FocusPoint(Guid AircraftId, double Lat, double Lon);
+
     /// <summary>
     /// An offer or accepted job drawn as a line from origin to destination. Jobs sharing <paramref name="DestIdent"/>
     /// share one pin whose popup shows <paramref name="Title"/>, <paramref name="Details"/> and <paramref name="Payout"/>.
@@ -21,6 +24,27 @@
     {
         /// <summary>The way flown when it isn't a straight line (round trips over waypoints).</summary>
         public double[][]? Path { get; init; }
+        /// <summary>Search circle of a search-and-rescue job.</summary>
+        public SearchCircle? Circle { get; init; }
+    }
+
+    /// <summary>Where to search; the target itself is never part of it.</summary>
+    public sealed record SearchCircle(double Lat, double Lon, double RadiusNm, string Label);
+
+    /// <summary>
+    /// The running search: the circle, what was searched (see SearchTracker.SearchedMap) and, only once sighted, the target.
+    /// </summary>
+    public sealed record SearchOverlay(SearchCircle Circle, string Searched, int Size, double[]? Target, string TargetLabel, bool Reached)
+    {
+        /// <summary>The tracked job's search, or null.</summary>
+        public static SearchOverlay? From(FlightMonitorService monitor, CareerService career)
+        {
+            if (monitor.SearchStatus is not { } s || monitor.SearchedMap is not { } searched) return null;
+            string name = MissionTexts.SearchTarget(career, s.Area);
+            return new SearchOverlay(new SearchCircle(s.Area.Center.Latitude, s.Area.Center.Longitude, s.Area.RadiusNm, name), searched,
+                SkyCareer.Sim.Tracking.SearchTracker.MapSize,
+                s.Progress.Found ? [s.Area.Target.Latitude, s.Area.Target.Longitude] : null, name, s.Progress.Reached);
+        }
     }
 
     /// <summary>A region with a demand event this week, drawn as an outlined area that doesn't take clicks.</summary>
@@ -29,8 +53,12 @@
     [Parameter] public IReadOnlyList<FleetPoint> Fleet { get; set; } = [];
     [Parameter] public IReadOnlyList<EventRegion> Events { get; set; } = [];
     [Parameter] public IReadOnlyList<Route> Routes { get; set; } = [];
+    /// <summary>Centres the map on an aircraft; null shows everything.</summary>
+    [Parameter] public FocusPoint? Focus { get; set; }
     /// <summary>Live aircraft position from the simulator; null hides the marker.</summary>
     [Parameter] public (double Lat, double Lon, string Label)? Live { get; set; }
+    /// <summary>The search in progress; null without one.</summary>
+    [Parameter] public SearchOverlay? Search { get; set; }
     [Parameter] public EventCallback<Guid> OnRouteSelected { get; set; }
     [Parameter] public EventCallback<Guid> OnShow { get; set; }
     [Parameter] public EventCallback<Guid> OnAccept { get; set; }
@@ -41,7 +69,9 @@
     private bool _ready;
     private string? _error;
     private object? _drawnFleet, _drawnRoutes, _drawnEvents;
+    private FocusPoint? _drawnFocus;
     private (double, double, string)? _drawnLive;
+    private (double[]? Target, string? Searched, SearchCircle? Circle) _drawnSearch;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -54,6 +84,19 @@
                 _ready = true;
             }
             if (!_ready) return;
+
+            // Before the data, so the first update doesn't zoom to everything. Only a changed focus moves the map: the
+            // user's own panning and zooming stays otherwise.
+            if (_drawnFocus != Focus)
+            {
+                _drawnFocus = Focus;
+                if (Focus is { } p) await JS.InvokeVoidAsync("skyMap.focus", _id, p.Lat, p.Lon);
+                else
+                {
+                    _drawnRoutes = null;
+                    await JS.InvokeVoidAsync("skyMap.fit", _id);
+                }
+            }
 
             // Only push data when the parameter instances changed; the page re-renders often (telemetry).
             if (!ReferenceEquals(_drawnFleet, Fleet) || !ReferenceEquals(_drawnRoutes, Routes) || !ReferenceEquals(_drawnEvents, Events))
@@ -69,7 +112,8 @@
                     {
                         id = r.Id, from = r.From, to = r.To, label = r.Label, color = r.Color, accepted = r.Accepted, selected = r.Selected,
                         destIdent = r.DestIdent, destName = r.DestName, title = r.Title, details = r.Details, payout = r.Payout,
-                        canAccept = !r.Accepted, path = r.Path
+                        canAccept = !r.Accepted, path = r.Path,
+                        circle = r.Circle is { } c ? new { lat = c.Lat, lon = c.Lon, radiusNm = c.RadiusNm, label = c.Label } : null
                     }),
                     labels = new { accept = T("Accept"), accepted = T("accepted"), show = T("Show in list"), oneJob = T("1 job"), jobs = T("{0} jobs") }
                 });
@@ -79,6 +123,15 @@
                 _drawnLive = Live;
                 if (Live is { } l) await JS.InvokeVoidAsync("skyMap.setAircraft", _id, l.Lat, l.Lon, l.Label);
                 else await JS.InvokeVoidAsync("skyMap.setAircraft", _id, null, null, null);
+            }
+            // After the aircraft, so a map that shows nothing else zooms to both.
+            if (_drawnSearch.Searched != Search?.Searched || _drawnSearch.Circle != Search?.Circle || _drawnSearch.Target is null != Search?.Target is null)
+            {
+                _drawnSearch = (Search?.Target, Search?.Searched, Search?.Circle);
+                await JS.InvokeVoidAsync("skyMap.setSearch", _id, Search is { } s ? new
+                {
+                    lat = s.Circle.Lat, lon = s.Circle.Lon, radiusNm = s.Circle.RadiusNm, searched = s.Searched, size = s.Size, target = s.Target, label = s.TargetLabel, reached = s.Reached
+                } : null);
             }
         }
         catch (JSException ex)
@@ -97,6 +150,13 @@
         await JS.InvokeVoidAsync("skyMap.fit", _id);
         _drawnRoutes = null;
         StateHasChanged();
+    }
+
+    /// <summary>Back to the focused aircraft, or to the whole content without one.</summary>
+    public async Task ResetViewAsync()
+    {
+        if (Focus is not { } p) await FitAsync();
+        else if (_ready) await JS.InvokeVoidAsync("skyMap.focus", _id, p.Lat, p.Lon);
     }
 
     [JSInvokable]

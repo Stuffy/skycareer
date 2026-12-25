@@ -23,13 +23,19 @@ public interface IFlightSessionHost
     void BeginFlight(Guid? contractId = null);
     /// <summary>Waypoints the current flight has to pass (round trips); recorded samples are checked again.</summary>
     void SetWaypoints(IReadOnlyList<Domain.World.TourWaypoint> waypoints);
+    /// <summary>The search of the current flight (search and rescue); call it right after <see cref="BeginFlight"/>.</summary>
+    void SetSearch(SearchArea search);
+    /// <summary>How far the current flight's search has come; null without one.</summary>
+    SearchProgress? Search { get; }
     /// <summary>
     /// Continues tracking a job that is already flying (journal replay, or picked up from the current state). With
     /// <paramref name="live"/> false only the journal counts and live telemetry is ignored (another aircraft is loaded).
+    /// <paramref name="search"/> is the job's search; <paramref name="searchSoFar"/> its stored progress, used without a journal.
     /// </summary>
-    bool ResumeFlight(Guid contractId, DateTimeOffset startedAt, double? fuelAtBlockOffKg = null, bool live = true);
+    bool ResumeFlight(Guid contractId, DateTimeOffset startedAt, double? fuelAtBlockOffKg = null, bool live = true,
+        SearchArea? search = null, SearchProgress? searchSoFar = null);
     /// <summary>The last journal sample of a job and the phase its replay ends in; null without a journal.</summary>
-    JournalEnd? ReadJournalEnd(Guid contractId);
+    JournalEnd? ReadJournalEnd(Guid contractId, SearchArea? search = null);
     void EndFlight();
     FlightSummary? Summarize();
     Task<string?> SaveTrackAsync(string name);
@@ -99,6 +105,8 @@ public sealed partial class FlightAutomation(CareerService career, IFlightSessio
     public event Action<Guid>? Armed;
     /// <summary>Raised when a job in flight is picked up again after an app restart.</summary>
     public event Action<Guid>? Resumed;
+    /// <summary>Raised when the target of a search came into sight or its people were picked up.</summary>
+    public event Action<Guid, SearchProgress>? SearchAdvanced;
 
     /// <summary>Tells whether the destination's ground services (GSX) are still busy; null = never wait.</summary>
     public Func<Guid, GroundServiceState>? GroundServices { get; set; }
@@ -219,6 +227,7 @@ public sealed partial class FlightAutomation(CareerService career, IFlightSessio
         }
         if (job.Status == ContractStatus.InProgress && !_offline.Contains(job.Id) && host.Latest is { } now)
             await FollowEventsAsync(job, phase, now);
+        if (job.Status == ContractStatus.InProgress && host.Search is { } search) await FollowSearchAsync(job, search);
         if (job.Status != ContractStatus.InProgress || phase is not (FlightPhase.Arrived or FlightPhase.Crashed))
         {
             Waiting = null;
@@ -234,11 +243,36 @@ public sealed partial class FlightAutomation(CareerService career, IFlightSessio
         await SettleAsync(job);
     }
 
+    /// <summary>Stores and announces the milestones of a search (area reached, target sighted, people rescued).</summary>
+    private async Task FollowSearchAsync(MissionContract job, SearchProgress now)
+    {
+        var before = SearchProgress.Parse(job.SearchState) ?? new SearchProgress();
+        // Coverage alone is stored in steps, so a long search doesn't write every second.
+        if (now with { Coverage = 0 } == before with { Coverage = 0 } && now.Coverage < before.Coverage + 0.05) return;
+        await career.RecordSearchAsync(job.Id, now);
+        job.SearchState = now.Serialize();
+        if (now.Reached && !before.Reached) host.Log(L.T("Search area reached"));
+        if (now.Found && !before.Found) host.Log(L.F("Target sighted after searching {0:P0} of the area", now.Coverage));
+        if (now.Rescued && !before.Rescued) host.Log(L.F("{0} people aboard", job.SearchArea?.People ?? 0));
+        if (now.Found && !before.Found || now.Rescued && !before.Rescued) SearchAdvanced?.Invoke(job.Id, now);
+    }
+
     /// <summary>
     /// With GSX in use the settlement waits for deboarding (its receipts belong to the flight): until it completed (plus
     /// a short pause for the receipt), at most <see cref="DeboardingStartTimeout"/> if it never starts, and not once the
     /// aircraft moves or starts an engine again.
     /// </summary>
+    /// <summary>
+    /// Whether to wait for a GSX deboarding that hasn't started yet: not for light aircraft (MTOW below 5.7 t) and
+    /// helicopters, where GSX deboarding is rarely used; a deboarding the pilot started is waited for all the same.
+    /// </summary>
+    private bool ExpectsGsxDeboarding(MissionContract job) =>
+        !_fleet.TryGetValue(job.AircraftId, out var aircraft) || career.Profile(aircraft.ProfileId) is var p
+        && p.MaxTakeoffKg >= GsxDeboardingMinMtowKg && !p.HasTag("helicopter");
+
+    /// <summary>Lightest aircraft (MTOW) whose settlement waits for GSX deboarding to start.</summary>
+    public const double GsxDeboardingMinMtowKg = 5_700;
+
     private bool WaitForGroundServices(MissionContract job, Telemetry? t)
     {
         var state = GroundServices?.Invoke(job.Id) ?? GroundServiceState.NotUsed;
@@ -263,6 +297,7 @@ public sealed partial class FlightAutomation(CareerService career, IFlightSessio
                 return since < DeboardingTimeout;
             default:
                 _deboardedAt = null;
+                if (!ExpectsGsxDeboarding(job)) return false;
                 Waiting = L.F("Waiting for GSX deboarding (at most {0:N0} min)", Math.Max(1, (DeboardingStartTimeout - since).TotalMinutes));
                 return since < DeboardingStartTimeout;
         }
@@ -367,18 +402,18 @@ public sealed partial class FlightAutomation(CareerService career, IFlightSessio
         foreach (var job in _jobs.Where(j => j.Status == ContractStatus.InProgress && _fleet.ContainsKey(j.AircraftId))
                      .OrderByDescending(j => MatchesSim(j, t)))
         {
-            if (!_journalEnds.TryGetValue(job.Id, out var end)) _journalEnds[job.Id] = end = host.ReadJournalEnd(job.Id);
+            if (!_journalEnds.TryGetValue(job.Id, out var end)) _journalEnds[job.Id] = end = host.ReadJournalEnd(job.Id, job.SearchArea);
             var startedAt = job.FlightStartedAtUtc is { } utc ? new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)) : t.Timestamp;
             if (MatchesSim(job, t) && NearFlight(job, t, end))
             {
-                if (!host.ResumeFlight(job.Id, startedAt, job.FuelAtBlockOffKg)) continue;
+                if (!host.ResumeFlight(job.Id, startedAt, job.FuelAtBlockOffKg, search: job.SearchArea, searchSoFar: SearchProgress.Parse(job.SearchState))) continue;
                 if (job.IsTour) host.SetWaypoints(job.WaypointList);
                 _journalEnds.Remove(job.Id);
                 host.Log(L.F("Flight {0} → {1} resumed after restart", job.Origin, job.Destination));
                 Resumed?.Invoke(job.Id);
                 return true;
             }
-            if (end is { Phase: FlightPhase.Arrived or FlightPhase.Crashed } && host.ResumeFlight(job.Id, startedAt, job.FuelAtBlockOffKg, live: false)
+            if (end is { Phase: FlightPhase.Arrived or FlightPhase.Crashed } && host.ResumeFlight(job.Id, startedAt, job.FuelAtBlockOffKg, live: false, search: job.SearchArea)
                 && (!job.IsTour || SetWaypoints(job)))
             {
                 _journalEnds.Remove(job.Id);
@@ -395,6 +430,7 @@ public sealed partial class FlightAutomation(CareerService career, IFlightSessio
         if (!t.OnGround) return true;
         var places = new List<SkyCareer.Domain.GeoPosition>();
         if (end is not null) places.Add(end.Last.Position);
+        if (job.SearchArea is { } search) places.Add(search.Target);
         foreach (var icao in new[] { job.Origin, job.Destination, job.EffectiveDestination })
             if (_airports.TryGetValue(icao, out var airport)) places.Add(airport.Position);
         return places.Any(p => t.Position.DistanceNmTo(p) <= DepartureCheck.MaxDistanceNm);
@@ -436,6 +472,7 @@ public sealed partial class FlightAutomation(CareerService career, IFlightSessio
         host.DepartureIssues = [];
         _notStarted.Remove(contractId);
         var job = _jobs.First(j => j.Id == contractId);
+        if (job.SearchArea is { } search) host.SetSearch(search);
         host.Log(L.F("Ready for {0} → {1}: changes are possible until liftoff", job.Origin, job.Destination));
         Armed?.Invoke(contractId);
     }

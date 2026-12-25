@@ -4,6 +4,7 @@
   "name": "Daher TBM 930",
   "icaoType": "TBM9",
   "deliveryAirport": "LFBT",
+  "deliveryCentres": ["KPMP"],
   "simMatch": ["TBM 930", "TBM930", "TBM9"],
   "simBriefAirframe": "TBM9",
   "operatingEmptyKg": 2015,

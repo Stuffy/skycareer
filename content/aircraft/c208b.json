@@ -3,6 +3,7 @@
   "name": "Cessna 208B Grand Caravan EX",
   "icaoType": "C208",
   "deliveryAirport": "KICT",
+  "deliveryCentres": ["EDDL", "WSSL"],
   "simMatch": ["C208", "Caravan"],
   "operatingEmptyKg": 2145,
   "maxZeroFuelKg": 3995,

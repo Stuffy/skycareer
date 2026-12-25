@@ -1,0 +1,22 @@
+{
+  "id": "overdue_fishing_boat",
+  "name": "Overdue fishing boat",
+  "briefing": "A small fishing boat hasn't returned to port and doesn't answer on the radio.",
+  "texts": {
+    "de": {
+      "name": "Überfälliges Fischerboot",
+      "briefing": "Ein kleines Fischerboot ist nicht in den Hafen zurückgekehrt und antwortet nicht über Funk."
+    }
+  },
+  "surface": "sea",
+  "objects": [
+    {
+      "titles": ["FishingBoat", "Fishing Boat Red Modular", "Fishing Boat White Modular"]
+    }
+  ],
+  "people": { "min": 1, "max": 3 },
+  "sightingNm": 1.25,
+  "minRadiusNm": 6,
+  "maxRadiusNm": 10,
+  "weight": 1
+}

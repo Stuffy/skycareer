@@ -85,19 +85,19 @@ public static class DepartureCheck
                 Math.Abs(payloadDiff) <= tolerance ? Light.Green : Math.Abs(payloadDiff) <= tolerance * 3 ? Light.Yellow : Light.Red,
                 L.F("Sim {0:N0} kg, planned {1:N0} kg (incl. crew)", sim.PayloadKg, expectedPayload.Kg)));
 
-            // Taxi fuel is planned to be burnt before takeoff, so anything down to block minus taxi is still on plan.
+            // Taxi fuel is planned to be burnt before takeoff, so anything down to block minus taxi is still on plan. More
+            // fuel than planned is the pilot's choice: the weight limits below catch a tank too full for the load.
             var block = sheet.Fuel.Block;
             double fuelTolerance = LoadVerifier.ToleranceKg(block);
             double onPlan = block.Kg - sheet.Fuel.Taxi.Kg - fuelTolerance;
             double minimum = sheet.Fuel.MinimumTakeoff.Kg;
-            var fuelLight = sim.FuelKg >= onPlan
-                ? sim.FuelKg <= block.Kg + Math.Max(fuelTolerance, block.Kg * 0.1) ? Light.Green : Light.Yellow
+            var fuelLight = sim.FuelKg >= onPlan ? Light.Green
                 : sim.FuelKg >= minimum - fuelTolerance ? Light.Yellow : Light.Red;
             string fuelDetail = L.F("Sim {0:N0} kg, planned block {1:N0} kg (incl. {2:N0} kg taxi)", sim.FuelKg, block.Kg, sheet.Fuel.Taxi.Kg) + fuelLight switch
             {
                 Light.Red => L.F(" – below the minimum takeoff fuel ({0:N0} kg)", minimum),
-                Light.Yellow when sim.FuelKg > block.Kg => L.T(" – more than planned"),
                 Light.Yellow => L.T(" – less than planned, minimum fuel covered"),
+                _ when sim.FuelKg > block.Kg + Math.Max(fuelTolerance, block.Kg * 0.1) => L.T(" – more than planned"),
                 _ => ""
             };
             items.Add(new(Fuel, L.T("Fuel"), fuelLight, fuelDetail));

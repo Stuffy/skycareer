@@ -36,16 +36,19 @@ public sealed partial class CareerService
     }
 
     /// <summary>
-    /// Buys a used aircraft from this week's market, in cash or financed. It stands at the seller: delivered to the home
-    /// base (ferry costs) or picked up with delivery jobs, like a new aircraft from the factory.
+    /// Buys a used aircraft from this week's market, in cash or financed. It stands at the seller: delivered to its
+    /// hub (ferry costs) or picked up with delivery jobs, like a new aircraft from the factory.
     /// </summary>
-    public async Task<FleetAircraft> BuyUsedAircraftAsync(string listingKey, FinanceTerms? finance = null, DeliveryMode delivery = DeliveryMode.Delivered)
+    /// <param name="hubIdent">The hub the aircraft goes to and is based at; null = the main hub.</param>
+    public async Task<FleetAircraft> BuyUsedAircraftAsync(string listingKey, FinanceTerms? finance = null, DeliveryMode delivery = DeliveryMode.Delivered,
+        string? hubIdent = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
         var listing = (await UsedListingsAsync(db, career)).FirstOrDefault(l => l.Key == listingKey)
                       ?? throw new CareerException(L.T("This aircraft is no longer for sale."));
         var profile = Profile(listing.ProfileId);
+        var hub = hubIdent is null ? null : await RequireHubAsync(db, career, hubIdent);
 
         var aircraft = new FleetAircraft
         {
@@ -53,7 +56,8 @@ public sealed partial class CareerService
             ProfileId = profile.Id,
             Registration = await NextRegistrationAsync(db, career),
             Ownership = Ownership.Owned,
-            Location = career.HomeBase,
+            Location = hub?.Ident ?? career.HomeBase,
+            HubIdent = hub is { IsMain: false } ? hub.Ident : null,
             AcquiredAt = career.GameTime,
             BuiltAt = listing.BuiltAt,
             ListingKey = listing.Key,

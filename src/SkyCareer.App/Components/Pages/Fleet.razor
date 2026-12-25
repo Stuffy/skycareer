@@ -9,7 +9,14 @@
 <MudText Typo="Typo.h5" Class="mb-4">@T("Fleet")</MudText>
 
 <MudPaper Class="pa-4 mb-4">
-    <MudText Typo="Typo.h6" Class="mb-2">@T("Own aircraft")</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+        <MudText Typo="Typo.h6">@T("Own aircraft")</MudText>
+        <MudSpacer />
+        @if (_fleet.Count > 0)
+        {
+            <SearchField @bind-Value="_fleetSearch" />
+        }
+    </MudStack>
     @if (_fleet.Count == 0)
     {
         <MudText Typo="Typo.body2">@T("No aircraft yet. Buy, lease or rent one below – new aircraft are delivered to the home base.")</MudText>
@@ -19,7 +26,11 @@
         <MudSimpleTable Dense="true" Hover="true">
             <thead><tr><th>@T("Registration")</th><th>@T("Type")</th><th>@T("Status")</th><th>@T("Location")</th><th>@T("Hours / cycles")</th><th>@T("Fuel on board")</th><th>@T("Condition")</th><th>@T("Next check")</th><th>@T("Value / rate")</th><th></th></tr></thead>
             <tbody>
-                @foreach (var f in _fleet)
+                @if (VisibleFleet.Count == 0)
+                {
+                    <tr><td colspan="10">@T("No aircraft match the search.")</td></tr>
+                }
+                @foreach (var f in VisibleFleet)
                 {
                     var p = Career.Profile(f.ProfileId);
                     var parts = f.Components;
@@ -113,7 +124,11 @@
 }
 
 <MudPaper Class="pa-4">
-    <MudText Typo="Typo.h6">@T("Aircraft market")</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h6">@T("Aircraft market")</MudText>
+        <MudSpacer />
+        <SearchField @bind-Value="_marketSearch" />
+    </MudStack>
     <MudText Typo="Typo.body2" Class="mb-2">
         @F("Purchase: one-off price, then insurance and maintenance per block hour. Lease: {0} months, deposit of 2 monthly rates (refunded on return), the rate and insurance are charged per block hour, early return costs 3 rates.", CareerService.LeaseTermMonths)
         @T("Rent: only costs per block hour (incl. maintenance and insurance), can be returned at any time.")
@@ -121,7 +136,11 @@
     <MudSimpleTable Dense="true" Hover="true">
         <thead><tr><th>@T("Type")</th><th>@T("Seats / cargo")</th><th>@T("Range")</th><th>@T("Missions")</th><th>@T("Purchase price")</th><th>@T("Lease / h")</th><th>@T("Rent / h")</th><th></th></tr></thead>
         <tbody>
-            @foreach (var p in Career.Content.Aircraft)
+            @if (VisibleMarket.Count == 0)
+            {
+                <tr><td colspan="8">@T("No aircraft match the search.")</td></tr>
+            }
+            @foreach (var p in VisibleMarket)
             {
                 <tr>
                     <td><b>@p.Name</b><br /><MudText Typo="Typo.caption">@string.Join(", ", p.Tags)</MudText></td>
@@ -144,7 +163,14 @@
 </MudPaper>
 
 <MudPaper Class="pa-4 mt-4">
-    <MudText Typo="Typo.h6">@T("Used aircraft")</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.h6">@T("Used aircraft")</MudText>
+        <MudSpacer />
+        @if (_used.Count > 0)
+        {
+            <SearchField @bind-Value="_usedSearch" />
+        }
+    </MudStack>
     <MudText Typo="Typo.body2" Class="mb-2">
         @F("New listings every game week (week {0}). Used aircraft stand at the seller within {1:N0} nm of the home base and are bought near their market value.", UsedAircraftMarket.WeekOf(_gameTime), UsedAircraftMarket.SellerRadiusNm)
     </MudText>
@@ -157,10 +183,12 @@
         <MudSimpleTable Dense="true" Hover="true">
             <thead><tr><th>@T("Type")</th><th>@T("Built")</th><th>@T("Hours / cycles")</th><th>@T("Condition")</th><th>@T("Location")</th><th>@T("Price")</th><th></th></tr></thead>
             <tbody>
-                @foreach (var l in _used)
+                @if (VisibleUsed.Count == 0)
                 {
-                    var p = Career.Content.Aircraft.FirstOrDefault(a => a.Id == l.ProfileId);
-                    if (p is null) continue;
+                    <tr><td colspan="7">@T("No aircraft match the search.")</td></tr>
+                }
+                @foreach (var (l, p) in VisibleUsed)
+                {
                     <tr>
                         <td><b>@p.Name</b></td>
                         <td>@l.BuiltYear</td>
@@ -189,6 +217,23 @@
     private IReadOnlySet<string> _hubIdents = new HashSet<string>();
     private decimal _cash;
     private IReadOnlyList<UsedListing> _used = [];
+    private string? _fleetSearch, _marketSearch, _usedSearch;
+
+    private List<FleetAircraft> VisibleFleet => _fleet.Where(f =>
+    {
+        var p = Career.Profile(f.ProfileId);
+        return SearchField.Matches(_fleetSearch, f.Registration, p.Name, p.IcaoType, f.Location,
+            _career is { } c ? CareerService.HubOf(c, f) : null, FleetTexts.Ownership(f.Ownership), f.UnavailableReason);
+    }).ToList();
+
+    private List<AircraftProfile> VisibleMarket => Career.Content.Aircraft.Where(p => SearchField.Matches(_marketSearch,
+        [p.Name, p.IcaoType, .. p.Tags, .. RequirementEvaluator.AvailableFor(Career.Content.MissionTypes, p).Select(m => m.DisplayName)])).ToList();
+
+    private List<(UsedListing Listing, AircraftProfile Profile)> VisibleUsed => _used
+        .Select(l => (Listing: l, Profile: Career.Content.Aircraft.FirstOrDefault(a => a.Id == l.ProfileId)))
+        .Where(x => x.Profile is not null
+                    && SearchField.Matches(_usedSearch, x.Profile.Name, x.Profile.IcaoType, x.Listing.SellerIdent, x.Listing.BuiltYear.ToString()))
+        .Select(x => (x.Listing, x.Profile!)).ToList();
 
     protected override async Task LoadAsync()
     {
@@ -220,10 +265,12 @@
         FinanceTerms? finance = null;
         if (financed && (finance = await FinanceDialog.AskAsync(Dialogs, p, p.Economics.PurchasePriceNew, _cash, await Career.GetCreditAsync())) is null)
             return;
-        // New aircraft come from the factory: have them delivered or pick them up and fly them home yourself.
-        var mode = ownership == Ownership.Rented ? DeliveryMode.Delivered : await AskDeliveryAsync(p, null);
-        if (mode is null) return;
-        await Run(async () => await Announce(await Career.AcquireAircraftAsync(p.Id, ownership, delivery: mode.Value, finance: finance), p, mode.Value));
+        // New aircraft come from the factory to the chosen hub: delivered, or picked up and flown there by the player.
+        await Run(async () =>
+        {
+            if (await DeliveryDialog.AskAsync(Dialogs, Career, p, null, delivery: ownership != Ownership.Rented) is not { } to) return;
+            Announce(await Career.AcquireAircraftAsync(p.Id, ownership, delivery: to.Mode, finance: finance, hubIdent: to.HubIdent), p, to);
+        });
     }
 
     private async Task BuyUsed(UsedListing listing, bool financed)
@@ -232,26 +279,15 @@
         FinanceTerms? finance = null;
         if (financed && (finance = await FinanceDialog.AskAsync(Dialogs, p, listing.Price, _cash, await Career.GetCreditAsync())) is null)
             return;
-        var mode = await AskDeliveryAsync(p, listing.SellerIdent);
-        if (mode is null) return;
-        await Run(async () => await Announce(await Career.BuyUsedAircraftAsync(listing.Key, finance, mode.Value), p, mode.Value));
+        await Run(async () =>
+        {
+            if (await DeliveryDialog.AskAsync(Dialogs, Career, p, listing.SellerIdent, delivery: true) is not { } to) return;
+            Announce(await Career.BuyUsedAircraftAsync(listing.Key, finance, to.Mode, to.HubIdent), p, to);
+        });
     }
 
-    /// <summary>Delivered or picked up when the aircraft stands away from the home base; null = cancelled.</summary>
-    private async Task<DeliveryMode?> AskDeliveryAsync(AircraftProfile p, string? from)
-    {
-        if (await Career.QuoteDeliveryAsync(p.Id, from) is not { Needed: true } quote) return DeliveryMode.Delivered;
-        string legs = quote.Stops.Count == 0 ? T("one leg")
-            : F("{0} legs via {1}", quote.Stops.Count + 1, string.Join(", ", quote.Stops.Select(s => s.Ident)));
-        var answer = await Dialogs.ShowMessageBoxAsync(T("Delivery"),
-            F("{0} is delivered from {1} ({2:N0} nm to {3}). Have it delivered for {4} (ready in {5:N1} h), or pick it up and fly the delivery yourself ({6})?",
-                p.Name, quote.From!.Ident, quote.Delivery!.DistanceNm, quote.HomeBase.Ident, Eur(quote.Delivery.Total), quote.Delivery.BlockHours, legs),
-            yesText: T("Have it delivered"), noText: T("Pick it up"), cancelText: T("Cancel"));
-        return answer is null ? null : answer == true ? DeliveryMode.Delivered : DeliveryMode.PickUp;
-    }
-
-    private async Task Announce(FleetAircraft a, AircraftProfile p, DeliveryMode mode) =>
-        Snackbar.Add(mode == DeliveryMode.PickUp && a.Location != _career?.HomeBase
+    private void Announce(FleetAircraft a, AircraftProfile p, DeliveryDialog.DeliveryChoice to) =>
+        Snackbar.Add(to.Mode == DeliveryMode.PickUp && a.Location != to.HubIdent
                 ? F("{0} ({1}) waits at {2} – the delivery job is on the job market page.", a.Registration, p.Name, a.Location)
                 : a.IsAvailable(_gameTime) ? F("{0} ({1}) is ready at {2}.", a.Registration, p.Name, a.Location)
                 : F("{0} ({1}) is being delivered to {2}.", a.Registration, p.Name, a.Location),

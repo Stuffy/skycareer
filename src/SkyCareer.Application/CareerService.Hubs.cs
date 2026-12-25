@@ -59,16 +59,21 @@ public sealed partial class CareerService
         return hub;
     }
 
-    /// <summary>Closes a hub (not the main hub): its aircraft are based at the main hub from now on. Nothing is refunded.</summary>
-    public async Task CloseHubAsync(string ident)
+    /// <summary>
+    /// Closes a hub: its routes close and its aircraft are based at the main hub from now on. Nothing is refunded. The main
+    /// hub only closes when <paramref name="newMainIdent"/> names another hub to succeed it; the last hub always stays.
+    /// </summary>
+    public async Task CloseHubAsync(string ident, string? newMainIdent = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
         var hubs = await HubsAsync(db, career);
         var hub = hubs.FirstOrDefault(h => h.Ident.Equals(ident.Trim(), StringComparison.OrdinalIgnoreCase))
                   ?? throw new CareerException(L.F("{0} is not a hub.", ident));
+        if (hub.IsMain && newMainIdent is not null) await SetMainHubAsync(db, career, newMainIdent);
         if (hub.IsMain) throw new CareerException(L.T("The main hub can't be closed. Make another hub the main hub first."));
-        foreach (var aircraft in await db.Fleet.Where(f => f.CareerId == career.Id && f.HubIdent == hub.Ident).ToListAsync())
+        // Compared in memory: the change of the main hub above isn't in the database yet.
+        foreach (var aircraft in (await db.Fleet.Where(f => f.CareerId == career.Id).ToListAsync()).Where(f => f.HubIdent == hub.Ident))
             aircraft.HubIdent = null;
         await CloseRoutesOfHubAsync(db, career, hub.Ident);
         db.Hubs.Remove(hub);
@@ -77,7 +82,7 @@ public sealed partial class CareerService
     }
 
     /// <summary>
-    /// Makes a hub the main hub: new aircraft are delivered there from now on. Aircraft based at the old main hub stay
+    /// Makes a hub the main hub: new aircraft are delivered there by default from now on. Aircraft based at the old main hub stay
     /// based there.
     /// </summary>
     public async Task SetMainHubAsync(string ident)
@@ -111,13 +116,15 @@ public sealed partial class CareerService
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
         var aircraft = await RequireAircraft(db, aircraftId);
-        var hubs = await HubsAsync(db, career);
-        var hub = hubs.FirstOrDefault(h => h.Ident.Equals(hubIdent.Trim(), StringComparison.OrdinalIgnoreCase))
-                  ?? throw new CareerException(L.F("{0} is not a hub.", hubIdent));
+        var hub = await RequireHubAsync(db, career, hubIdent);
         aircraft.HubIdent = hub.IsMain ? null : hub.Ident;
         await db.SaveChangesAsync();
         Changed?.Invoke();
     }
+
+    private static async Task<Hub> RequireHubAsync(SkyCareerDb db, Career career, string ident) =>
+        (await HubsAsync(db, career)).FirstOrDefault(h => h.Ident.Equals(ident.Trim(), StringComparison.OrdinalIgnoreCase))
+        ?? throw new CareerException(L.F("{0} is not a hub.", ident));
 
     /// <summary>The hub an aircraft is based at.</summary>
     public static string HubOf(Career career, FleetAircraft aircraft) => aircraft.HubIdent ?? career.HomeBase;

@@ -1,0 +1,38 @@
+{
+  "id": "quad_rider",
+  "name": "Missing quad rider",
+  "briefing": "A quad rider didn't return from a tour and can't be reached by phone.",
+  "texts": {
+    "de": {
+      "name": "Vermisster Quadfahrer",
+      "briefing": "Ein Quadfahrer ist von einer Tour nicht zurückgekehrt und telefonisch nicht erreichbar."
+    }
+  },
+  "surface": "land",
+  "objects": [
+    {
+      "titles": ["Microsoft_Quad_Orange", "Microsoft_Quad", "Microsoft_Quad_Green", "Quad"]
+    },
+    {
+      "titles": [
+        "Tarmac_Male_Summer_Caucasian",
+        "Tarmac_Male_Summer_African",
+        "Tarmac_Male_Summer_Asian",
+        "Tarmac_Male_Summer_Hispanic",
+        "Tarmac_Female_Summer_Caucasian",
+        "Tarmac_Female_Summer_African",
+        "Tarmac_Female_Summer_Asian",
+        "Tarmac_Female_Summer_Hispanic",
+        "Marshaller_Male_Summer_Caucasian",
+        "Marshaller_Female_Summer_Caucasian"
+      ],
+      "perPerson": true,
+      "distanceM": 6
+    }
+  ],
+  "people": { "min": 1, "max": 1 },
+  "sightingNm": 0.15,
+  "minRadiusNm": 2,
+  "maxRadiusNm": 4,
+  "weight": 1
+}

@@ -1,5 +1,6 @@
 using SkyCareer.Domain;
 using SkyCareer.Domain.Aircraft;
+using SkyCareer.Domain.Career;
 using SkyCareer.Domain.Loading;
 using SkyCareer.Domain.World;
 using SkyCareer.Integrations.SimBrief;
@@ -86,7 +87,9 @@ public class MissionTests
             offers++;
             Assert.True(offer.PlannedLoad.IsWithinLimits, $"{aircraft.Id}/{type.Id}: {string.Join(",", offer.PlannedLoad.Violations)}");
             Assert.True(offer.Passengers.Seated <= aircraft.PassengerSeats);
-            Assert.InRange(offer.DistanceNm, type.Distance.MinNm, type.Distance.MaxNm);
+            // A multi-stop run goes by its leg length, which may be shorter than the type's trips.
+            var run = offer.PackageKind == PackageKind.MultiStop ? type.MultiStop : null;
+            Assert.InRange(offer.DistanceNm, run?.MinLegNm ?? type.Distance.MinNm, run?.MaxLegNm ?? type.Distance.MaxNm);
             Assert.True(offer.Destination.LongestRunwayM >= aircraft.MinRunwayM);
             Assert.True(offer.Payout.Amount > 0);
         }

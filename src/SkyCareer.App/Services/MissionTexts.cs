@@ -18,6 +18,7 @@ public static class MissionTexts
         "medical" => L.T("Medical"),
         "bush" => L.T("Bush"),
         "ferry" => L.T("Delivery"),
+        "rescue" => L.T("Search and rescue"),
         _ => category
     };
 
@@ -59,6 +60,15 @@ public static class MissionTexts
     /// <summary>"Athens ★" (capital) or "Munich" for airports serving a city of at least 100 000; empty otherwise.</summary>
     public static string CityShort(Airport a) =>
         a.City.Length == 0 || a.CityPopulation < 100_000 ? "" : a.IsCapital ? $"{a.City} ★" : a.City;
+
+    /// <summary>Name of what a search looks for.</summary>
+    public static string SearchTarget(SkyCareer.Application.CareerService career, SkyCareer.Domain.World.SearchArea area) =>
+        career.Content.SearchTargets.FirstOrDefault(t => t.Id == area.TargetId)?.DisplayName ?? area.TargetId;
+
+    /// <summary>How the people of a search can be picked up with the job's aircraft.</summary>
+    public static string Rescue(SkyCareer.Domain.World.SearchArea area) => area.Rescue == SkyCareer.Domain.World.RescueMethod.Hoist
+        ? L.T("Optional rescue: hover above them below 300 ft AGL or land within 0.3 nm, for one minute.")
+        : L.T("Optional rescue: land within 0.3 nm of them and wait for one minute.");
 
     public static string Phase(FlightPhase? phase) => phase switch
     {
@@ -111,6 +121,8 @@ public static class MissionTexts
             rules.Add(L.F("{0} – fly within {1}; each limit exceeded costs {2:P0} of the pay", h.ReasonText, h.LimitsText, h.Penalty));
         if (type.Timing.PerMinuteEarly > 0)
             rules.Add(L.F("Tight deadline – every minute early pays +{0:0.0#} % (up to +{1:P0})", type.Timing.PerMinuteEarly * 100, type.Timing.MaxEarlyBonus));
+        if (type.Search is { Pay: var pay })
+            rules.Add(L.F("Paid by result: target found {0:P0}, people rescued {1:P0}, not found {2:P0} to {3:P0} of the pay", pay.Found, pay.Rescued, pay.Reached, pay.Reached + pay.Coverage));
         return rules;
     }
 

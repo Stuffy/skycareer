@@ -14,16 +14,6 @@ public sealed record TourWaypoint(string Name, GeoPosition Position, double? Min
     public bool PassedBy(GeoPosition position, double aglFt) =>
         position.DistanceNmTo(Position) <= RadiusNm && aglFt >= (MinAglFt ?? double.MinValue) && aglFt <= (MaxAglFt ?? double.MaxValue);
 
-    /// <summary>Waypoint id for flight plans and GPS units: letters and digits of the name, at most 6 ("Heidelberg" → "HEIDEL").</summary>
-    public string Ident
-    {
-        get
-        {
-            var id = new string(Name.Where(char.IsAsciiLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
-            return id.Length == 0 ? "WPT" : id.Length > 6 ? id[..6] : id;
-        }
-    }
-
     public static string Serialize(IEnumerable<TourWaypoint> waypoints) => string.Join(";", waypoints.Select(w => string.Join("|",
         w.Name.Replace("|", "/").Replace(";", ","),
         w.Position.Latitude.ToString("0.######", CultureInfo.InvariantCulture),

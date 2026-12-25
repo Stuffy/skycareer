@@ -1,0 +1,88 @@
+@inject ISnackbar Snackbar
+@inject CareerService Career
+@using SkyCareer.Domain.World
+
+@* The search of a search-and-rescue job: what is missing, where the circle is and (live) how the search is going. The
+   target's position is only shown once it was sighted. *@
+<MudText Typo="Typo.body2" Class="@Class">
+    <MudIcon Icon="@Icons.Material.Filled.Radar" Size="Size.Small" Style="vertical-align:middle" />
+    <b>@MissionTexts.SearchTarget(Career, Area)</b>@(Area.People > 0 ? " · " + F("{0} people", Area.People) : "")
+    @if (Progress is null && Target?.DisplayBriefing is { Length: > 0 } briefing)
+    {
+        <span> – @briefing</span>
+    }
+    <br />
+    @if (Progress is { Found: true })
+    {
+        @if (NotShown && !Progress.Rescued)
+        {
+            <span>@T("MSFS couldn't show the target. Its position counts all the same.")</span>
+            <br />
+        }
+        @if (Area.RescuePossible && !Progress.Rescued)
+        {
+            <span class="ok"><b>@T("Target sighted.")</b></span>
+            <span> @F("Direct to it: {0} · {1:N1} nm", Nav(Area.Target).CourseText, Nav(Area.Target).DistanceNm)</span>
+            <br />
+            <span>@(RescueShare > 0 ? F("Picking them up: {0:P0}", RescueShare) : RescueText)</span>
+        }
+        else
+        {
+            <span class="ok"><b>@(Progress.Rescued ? T("Everyone aboard – return to base.") : T("Target sighted – return to base."))</b></span>
+        }
+    }
+    else
+    {
+        <span>
+            @F("Search circle: radius {0:0.#} nm, centre {1} · {2:N1} nm", Area.RadiusNm, Nav(Area.Center).CourseText, Nav(Area.Center).DistanceNm)
+            · <span class="mono">@Navigation.DegreesMinutes(Area.Center)</span>
+            <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Size="Size.Small" Style="padding:2px"
+                           title="@F("Copy coordinates as {0} (search field of the MSFS world map / EFB)", Navigation.Decimal(Area.Center))" OnClick="Copy" />
+        </span>
+        <br />
+        @if (Progress is not null)
+        {
+            <span><b>@F("{0:P0} searched", Progress.Coverage)</b> · </span>
+        }
+        <span class="@(AglFt > Area.MaxAglFt ? "bad" : "")">@F("Search below {0:N0} ft AGL, legs about {1:0.0} nm apart", Area.MaxAglFt, 2 * Area.SightingNm)@(AglFt is { } agl ? " · " + F("{0:N0} ft AGL", agl) : "")</span>
+        @if (Progress is null)
+        {
+            <br /><span>@(Area.RescuePossible ? RescueText : Area.People > 0 ? T("This aircraft only searches: it can't pick the people up.") : "")</span>
+        }
+    }
+</MudText>
+
+@code {
+    [Parameter, EditorRequired] public SearchArea Area { get; set; } = default!;
+    /// <summary>Where courses start: the airfield before departure, the aircraft in flight.</summary>
+    [Parameter, EditorRequired] public GeoPosition From { get; set; }
+    [Parameter] public double SpeedKt { get; set; }
+    [Parameter] public double? MagVar { get; set; }
+    /// <summary>Progress in flight; null on the job card.</summary>
+    [Parameter] public SearchProgress? Progress { get; set; }
+    [Parameter] public double RescueShare { get; set; }
+    /// <summary>The simulator refused to show the target; only mentioned once it was sighted.</summary>
+    [Parameter] public bool NotShown { get; set; }
+    /// <summary>Current height above ground in flight.</summary>
+    [Parameter] public double? AglFt { get; set; }
+    [Parameter] public string Class { get; set; } = "";
+
+    private SkyCareer.Missions.SearchTarget? Target => Career.Content.SearchTargets.FirstOrDefault(t => t.Id == Area.TargetId);
+
+    private DirectTo Nav(GeoPosition to) => Navigation.DirectTo(From, to, SpeedKt, MagVar);
+
+    private string RescueText => MissionTexts.Rescue(Area);
+
+    private async Task Copy()
+    {
+        try
+        {
+            await WindowsClipboard.SetTextAsync(Navigation.Decimal(Area.Center));
+            Snackbar.Add(T("Coordinates of the search area copied."), Severity.Success);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+    }
+}

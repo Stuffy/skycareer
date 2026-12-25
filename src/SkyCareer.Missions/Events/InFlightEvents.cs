@@ -31,7 +31,7 @@ public static class InFlightEvents
 
     public static PlannedEvent? Plan(MissionContract c, MissionType type, FleetAircraft aircraft)
     {
-        if (c.IsTour || type.Weight <= 0 || c.EventKind is not null) return null;
+        if (c.IsTour || c.IsSearch || type.Weight <= 0 || c.EventKind is not null) return null;
         if (StableHash.Of(c.Id, "event") % 100 >= ChancePercent) return null;
         var kinds = new List<InFlightEventKind>();
         if (c.TotalPassengers > 0) kinds.Add(InFlightEventKind.MedicalEmergency);

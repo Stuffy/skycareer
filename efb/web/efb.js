@@ -4,9 +4,10 @@
   "use strict";
 
   var POLL_MS = 1000;
+  var ROUTE_TIMEOUT_MS = 20000; // longer than the shell gives MSFS (12 s, plus fetching the route)
   var LOST_AFTER = 30; // failed polls (about 30 s) before telling the EFB shell the app is gone
   // tab: null until the first status says which tab the pilot chose last (kept by the app across reloads).
-  var state = { tab: null, status: null, failures: 0, announced: false, busy: false, polling: false, scroll: {} };
+  var state = { tab: null, status: null, failures: 0, announced: false, busy: false, polling: false, scroll: {}, route: null };
 
   function byId(id) { return document.getElementById(id); }
 
@@ -18,7 +19,7 @@
   }
 
   function tell(type) {
-    // A plain string: Coherent GT didn't deliver object messages to the shell (it never saw "ready" and reloaded every 30 s).
+    // A plain string, which the shell compares directly.
     try { if (window.parent && window.parent !== window) window.parent.postMessage(type, "*"); } catch (e) { /* no parent */ }
   }
 
@@ -32,6 +33,14 @@
   function send(url, body) {
     return fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) })
       .catch(function () { /* best effort */ });
+  }
+
+  // Only the shell can reach MSFS' route API: it fetches the route from the app and reports the result there.
+  function sendRoute(target) {
+    if (!state.status || !state.status.route) return;
+    state.route = { since: Date.now(), answer: state.status.route.resultId };
+    tell("skycareer-route-" + target);
+    render();
   }
 
   function selectTab(id) {
@@ -87,6 +96,7 @@
     renderEvent(s);
     renderWaiting(s);
     renderTabs(s);
+    renderRoute(s);
     renderContent(s);
   }
 
@@ -139,6 +149,82 @@
     });
   }
 
+  function renderRoute(s) {
+    var box = byId("route");
+    var r = s.route;
+    if (!r || state.tab !== "flight") { box.className = "route hidden"; return; }
+    box.className = "route";
+    var sent = state.route;
+    if (sent && r.resultId !== sent.answer) sent = state.route = null;
+    var sending = !!sent && Date.now() - sent.since < ROUTE_TIMEOUT_MS;
+    byId("r-text").textContent = r.text;
+    var result = byId("r-result");
+    result.textContent = sending ? s.texts.sending : sent ? r.noAnswer : r.result || "";
+    result.className = sending ? "" : sent ? "bad" : r.tone || "";
+    var efb = byId("r-efb"), avionics = byId("r-avionics");
+    efb.textContent = r.efbButton;
+    avionics.textContent = r.avionicsButton;
+    efb.disabled = avionics.disabled = sending;
+  }
+
+  // Search circle from above, north up: searched part tinted, aircraft as an arrow, the target once the app sends it.
+  // Zooms out while the aircraft is still away; further than 4 radii it sits at the edge of the picture.
+  function drawSketch(sk) {
+    var px = 440, mid = px / 2;
+    var canvas = el("canvas", "sketch");
+    canvas.width = canvas.height = px;
+    var g = canvas.getContext ? canvas.getContext("2d") : null;
+    if (!g) return null;
+    var a = sk.aircraft, away = Math.max(Math.abs(a.x), Math.abs(a.y));
+    var view = Math.min(4, Math.max(1.1, away * 1.12));
+    var scale = mid / view;
+    function sx(x) { return mid + x * scale; }
+    function sy(y) { return mid - y * scale; }
+
+    g.fillStyle = "#1d4d66";
+    var cell = 2 / sk.size;
+    for (var i = 0; i < sk.searched.length; i++) {
+      if (sk.searched.charAt(i) !== "1") continue;
+      var x = -1 + (i % sk.size) * cell, y = 1 - Math.floor(i / sk.size) * cell;
+      g.fillRect(sx(x), sy(y), cell * scale + 0.6, cell * scale + 0.6);
+    }
+    g.strokeStyle = "#4fa3ff";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(mid, mid, scale, 0, 2 * Math.PI);
+    g.stroke();
+    g.beginPath(); // north mark
+    g.moveTo(mid, mid - scale);
+    g.lineTo(mid, mid - scale + 14);
+    g.stroke();
+    g.fillStyle = "#4fa3ff";
+    g.fillRect(mid - 2, mid - 2, 4, 4);
+
+    if (sk.target) {
+      g.fillStyle = "#ef5d5d";
+      g.strokeStyle = "#ffffff";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(sx(sk.target.x), sy(sk.target.y), 9, 0, 2 * Math.PI);
+      g.fill();
+      g.stroke();
+    }
+    var fit = away > view * 0.95 ? view * 0.95 / away : 1;
+    g.save();
+    g.translate(sx(a.x * fit), sy(a.y * fit));
+    g.rotate(sk.headingDeg * Math.PI / 180);
+    g.fillStyle = "#f0b429";
+    g.beginPath();
+    g.moveTo(0, -15);
+    g.lineTo(10, 12);
+    g.lineTo(0, 6);
+    g.lineTo(-10, 12);
+    g.closePath();
+    g.fill();
+    g.restore();
+    return canvas;
+  }
+
   function renderContent(s) {
     var content = byId("content");
     var scroll = content.scrollTop;
@@ -152,6 +238,11 @@
     tab.sections.forEach(function (section) {
       var box = el("div", "section");
       box.appendChild(el("div", "section-title", section.title));
+      if (section.sketch) {
+        var sketch = null;
+        try { sketch = drawSketch(section.sketch); } catch (e) { /* the rows say it too */ }
+        if (sketch) box.appendChild(sketch);
+      }
       section.rows.forEach(function (r) {
         var row = el("div", "row");
         row.appendChild(el("span", "row-label", r.label));
@@ -168,6 +259,8 @@
 
   byId("e-accept").addEventListener("click", function () { post("/api/event", { accept: true }); });
   byId("e-decline").addEventListener("click", function () { post("/api/event", { accept: false }); });
+  byId("r-efb").addEventListener("click", function () { sendRoute("efb"); });
+  byId("r-avionics").addEventListener("click", function () { sendRoute("avionics"); });
   byId("w-settle").addEventListener("click", function () {
     post("/api/settle", { contractId: byId("w-settle").getAttribute("data-contract") });
   });

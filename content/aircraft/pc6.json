@@ -4,6 +4,7 @@
   "name": "Pilatus PC-6 Porter",
   "icaoType": "PC6T",
   "deliveryAirport": "LSZC",
+  "deliveryCentres": ["KBJC", "YPPF"],
   "simMatch": ["PC-6", "PC6", "Porter"],
   "operatingEmptyKg": 1300,
   "maxZeroFuelKg": 2800,

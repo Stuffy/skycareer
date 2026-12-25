@@ -4,6 +4,7 @@
   "name": "Beechcraft Bonanza G36",
   "icaoType": "BE36",
   "deliveryAirport": "KBEC",
+  "deliveryCentres": ["EDDL", "WSSL"],
   "simMatch": ["Bonanza", "G36", "BE36"],
   "simBriefAirframe": "BE36",
   "operatingEmptyKg": 888,

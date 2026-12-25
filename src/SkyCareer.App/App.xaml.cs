@@ -75,6 +75,7 @@ public partial class App : System.Windows.Application
         services.AddTransient(sp => sp.GetRequiredService<ContentStore>().Current);
         services.AddSingleton<IMissionGenerator, StandardMissionGenerator>();
         services.AddSingleton<IMissionGenerator, SightseeingMissionGenerator>();
+        services.AddSingleton<IMissionGenerator>(new SearchMissionGenerator());
         services.AddSingleton<MissionGeneratorRegistry>();
         services.AddSingleton<FlightMonitorService>();
         services.AddSingleton<GsxCoordinator>();

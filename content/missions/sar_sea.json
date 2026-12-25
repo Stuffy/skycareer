@@ -1,0 +1,54 @@
+{
+  "id": "sar_sea",
+  "name": "Sea search and rescue",
+  "description": "Find a boat or ship in distress inside a search circle at sea and return to base. Picking up the crew is optional and pays extra; an unsuccessful search pays part of the fee.",
+  "texts": {
+    "de": {
+      "name": "Seenotrettung",
+      "description": "Ein Boot oder Schiff in Seenot in einem Suchkreis auf See finden und zur Basis zurückkehren. Die Crew aufzunehmen ist optional und bringt einen Zuschlag; eine erfolglose Suche wird anteilig bezahlt."
+    }
+  },
+  "category": "rescue",
+  "generator": "search",
+  "requirements": {
+    "forbiddenTags": ["jet", "airliner"],
+    "maxMtowKg": 13000,
+    "minRangeNm": 200
+  },
+  "distance": {
+    "minNm": 10,
+    "maxNm": 120
+  },
+  "search": {
+    "surface": "sea",
+    "coastMarginNm": 1.5,
+    "speedKt": 120,
+    "maxSearchHours": 1,
+    "rescueTags": ["hoist", "amphibian", "float"],
+    "pay": {
+      "reached": 0.2,
+      "coverage": 0.4,
+      "found": 1,
+      "rescued": 1.3,
+      "foundReputation": 2,
+      "rescuedReputation": 4
+    }
+  },
+  "pay": {
+    "base": 1500,
+    "perNm": 3,
+    "hourlyRateFactor": 1.8
+  },
+  "timing": {
+    "deadlineFactor": 2,
+    "deadlineSlackHours": 3
+  },
+  "scoring": {
+    "landingRateWeight": 0.5,
+    "punctualityWeight": 0.5
+  },
+  "simBrief": "none",
+  "flightRules": "vfr",
+  "offerValidityHours": 6,
+  "weight": 0.7
+}

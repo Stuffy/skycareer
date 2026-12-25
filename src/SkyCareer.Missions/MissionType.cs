@@ -273,6 +273,8 @@ public sealed record MissionType
     public TimingRule Timing { get; init; } = new();
     /// <summary>Waypoints of a round trip (sightseeing and survey types).</summary>
     public TourRule? Tour { get; init; }
+    /// <summary>The search of a search-and-rescue type.</summary>
+    public SearchRule? Search { get; init; }
     public SimBriefUsage SimBrief { get; init; } = SimBriefUsage.Optional;
     public FlightRulesRequirement FlightRules { get; init; } = FlightRulesRequirement.Any;
     /// <summary>Hours the offer stays on the market before expiring.</summary>

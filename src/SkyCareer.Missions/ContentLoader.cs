@@ -13,6 +13,8 @@ public sealed record GameContent(
 {
     /// <summary>Recurring clients (content/clients).</summary>
     public IReadOnlyList<Client> Clients { get; init; } = [];
+    /// <summary>What search-and-rescue jobs look for (content/sar).</summary>
+    public IReadOnlyList<SearchTarget> SearchTargets { get; init; } = [];
     /// <summary>File each aircraft profile was loaded from (after overrides).</summary>
     public IReadOnlyDictionary<string, string> AircraftFiles { get; init; } = new Dictionary<string, string>();
 }
@@ -38,12 +40,16 @@ public static class ContentLoader
         var aircraft = new Dictionary<string, (AircraftProfile Item, string File)>(StringComparer.OrdinalIgnoreCase);
         var missions = new Dictionary<string, (MissionType Item, string File)>(StringComparer.OrdinalIgnoreCase);
         var clients = new Dictionary<string, (Client Item, string File)>(StringComparer.OrdinalIgnoreCase);
+        var targets = new Dictionary<string, (SearchTarget Item, string File)>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var root in contentRoots)
         {
             Merge(LoadDir<AircraftProfile>(Path.Combine(root, "aircraft"), errors), a => a.Id, aircraft, "aircraft", errors);
             Merge(LoadDir<MissionType>(Path.Combine(root, "missions"), errors), m => m.Id, missions, "mission type", errors);
             Merge(LoadDir<Client>(Path.Combine(root, "clients"), errors), c => c.Id, clients, "client", errors);
+            var loaded = LoadDir<SearchTarget>(Path.Combine(root, "sar"), errors);
+            errors.AddRange(loaded.Where(t => t.Item.Problem is not null).Select(t => new ContentError(t.File, t.Item.Problem!)));
+            Merge(loaded.Where(t => t.Item.Problem is null).ToList(), t => t.Id, targets, "search target", errors);
         }
 
         return new GameContent(
@@ -52,6 +58,8 @@ public static class ContentLoader
             errors)
         {
             Clients = clients.Values.Select(v => v.Item).OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+            // By id, so the market draws the same targets on every computer.
+            SearchTargets = targets.Values.Select(v => v.Item).OrderBy(t => t.Id, StringComparer.Ordinal).ToList(),
             AircraftFiles = aircraft.ToDictionary(kv => kv.Key, kv => kv.Value.File, StringComparer.OrdinalIgnoreCase)
         };
     }

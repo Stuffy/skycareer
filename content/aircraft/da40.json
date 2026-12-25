@@ -4,6 +4,7 @@
   "name": "Diamond DA40 NG",
   "icaoType": "DA40",
   "deliveryAirport": "LOAN",
+  "deliveryCentres": ["CYXU"],
   "simMatch": ["DA40", "DA-40"],
   "simBriefAirframe": "DA4N",
   "operatingEmptyKg": 897,

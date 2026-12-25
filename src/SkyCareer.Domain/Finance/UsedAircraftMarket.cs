@@ -22,7 +22,7 @@ public static class UsedAircraftMarket
     public const int MinAgeYears = 2, MaxAgeYears = 25;
     public const double MinCondition = 55, MaxCondition = 95;
     /// <summary>Sellers are medium and large airports within this distance of the home base.</summary>
-    public const double SellerRadiusNm = 1_500;
+    public const double SellerRadiusNm = 750;
 
     /// <summary>The game week (ISO) the listings belong to, e.g. "2026W48".</summary>
     public static string WeekOf(DateTime gameTime) =>

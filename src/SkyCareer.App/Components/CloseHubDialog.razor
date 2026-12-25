@@ -1,0 +1,54 @@
+@* Confirms closing a hub; for the main hub it also asks which hub succeeds it. Returns the new main hub's ident or "". *@
+<MudDialog>
+    <DialogContent>
+        @if (Hub.Hub.IsMain)
+        {
+            <MudText Typo="Typo.body2" Class="mb-3">
+                @F("Close the main hub at {0}? Another hub takes over: new aircraft are delivered there and the aircraft of {0} are based there from then on.", Hub.Hub.Ident)
+            </MudText>
+            <MudSelect T="string" @bind-Value="_successor" Label="@T("New main hub")" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var h in Others)
+                {
+                    <MudSelectItem Value="@h.Hub.Ident">@h.Hub.Ident · @h.Airport.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mb-3">
+                @F("Close the hub at {0}? Its aircraft are based at the main hub from then on.", Hub.Hub.Ident)
+            </MudText>
+        }
+        <MudText Typo="Typo.body2">
+            @F("Aircraft to be rebased: {0}. Routes to be closed: {1}.", Hub.Aircraft.Count, Hub.Routes)
+            @T("Aircraft stay where they are parked and accepted jobs are still flown. The opening fee is not refunded.")
+        </MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">@T("Cancel")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="@(() => Dialog.Close(DialogResult.Ok(_successor)))">@T("Close hub")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public HubOverview Hub { get; set; } = default!;
+    /// <summary>The career's other hubs, the candidates for the new main hub.</summary>
+    [Parameter] public IReadOnlyList<HubOverview> Others { get; set; } = [];
+
+    private string _successor = "";
+
+    // The hub with the most aircraft is the likeliest successor.
+    protected override void OnInitialized() =>
+        _successor = Hub.Hub.IsMain ? Others.MaxBy(h => h.Aircraft.Count)?.Hub.Ident ?? "" : "";
+
+    /// <summary>Asks for confirmation; Confirmed is false when cancelled, NewMain is only set when the main hub closes.</summary>
+    public static async Task<(bool Confirmed, string? NewMain)> AskAsync(IDialogService dialogs, HubOverview hub, IReadOnlyList<HubOverview> others)
+    {
+        var parameters = new DialogParameters<CloseHubDialog> { { d => d.Hub, hub }, { d => d.Others, others } };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var reference = await dialogs.ShowAsync<CloseHubDialog>(L.T("Close hub"), parameters, options);
+        return await reference.Result is { Canceled: false, Data: string ident } ? (true, ident.Length > 0 ? ident : null) : (false, null);
+    }
+}

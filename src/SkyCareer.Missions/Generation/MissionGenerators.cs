@@ -33,6 +33,8 @@ public sealed record MissionOffer
     public MissionOffer? Return => PackageKind == PackageKind.Return ? FollowUps.FirstOrDefault() : null;
     /// <summary>Waypoints of a round trip, in flying order; empty for ordinary jobs.</summary>
     public IReadOnlyList<TourWaypoint> Waypoints { get; init; } = [];
+    /// <summary>Search circle and hidden target of a search-and-rescue job; null for other jobs.</summary>
+    public SearchArea? SearchArea { get; init; }
     /// <summary>All legs of the offer, this one first.</summary>
     public IEnumerable<MissionOffer> Legs => FollowUps.Prepend(this);
 }
@@ -88,6 +90,9 @@ public sealed record GenerationContext(
 
     /// <summary>The event at <paramref name="airport"/> if it concerns this mission type.</summary>
     public DemandEvent? DemandAt(Airport airport) => Demand?.Invoke(airport) is { } e && e.AppliesTo(Type) ? e : null;
+
+    /// <summary>The target catalogue for search-and-rescue jobs (<see cref="GameContent.SearchTargets"/>).</summary>
+    public IReadOnlyList<SearchTarget> SearchTargets { get; init; } = [];
 
     /// <summary>
     /// Destinations already used in the current search. Picking one of them again on purpose produces several jobs
@@ -230,8 +235,10 @@ public sealed class StandardMissionGenerator : IMissionGenerator
     }
 
     /// <summary>One leg sized, trimmed and priced like the standard generator's; for other generators (round trips).</summary>
-    public static MissionOffer? BuildLeg(GenerationContext ctx, Airport from, Airport to, double dist, DateTimeOffset start, MissionSearch search) =>
-        TryBuild(ctx, from, to, dist, start, search);
+    /// <param name="searchTrackNm">The search track within <paramref name="dist"/>, for the fuel plan (see <see cref="MissionFuel"/>).</param>
+    public static MissionOffer? BuildLeg(GenerationContext ctx, Airport from, Airport to, double dist, DateTimeOffset start, MissionSearch search,
+        double? searchTrackNm = null) =>
+        TryBuild(ctx, from, to, dist, start, search, searchTrackNm: searchTrackNm);
 
     /// <summary>
     /// Sizes the load for one leg, trims it to the aircraft's limits and prices it; null if the rules can't be met. With
@@ -239,7 +246,7 @@ public sealed class StandardMissionGenerator : IMissionGenerator
     /// and a leg on which it doesn't fit (more fuel on a longer leg) gives null.
     /// </summary>
     private static MissionOffer? TryBuild(GenerationContext ctx, Airport from, Airport to, double dist, DateTimeOffset start, MissionSearch search,
-        MissionOffer? sameAs = null)
+        MissionOffer? sameAs = null, double? searchTrackNm = null)
     {
         var (type, aircraft, _, _, now, rng) = ctx;
         if (sameAs is not null) return BuildWithLoad(ctx, from, to, dist, start, sameAs);
@@ -252,8 +259,7 @@ public sealed class StandardMissionGenerator : IMissionGenerator
 
         var pax = DrawPassengers(type.Passengers, paxMin, paxMax, rng);
         var (cargo, kind) = DrawCargo(type.Cargo, cargoMin, rng);
-        var rules = type.FlightRules == FlightRulesRequirement.Vfr ? FlightRules.Vfr : FlightRules.Ifr;
-        var fuel = FuelPlanner.Plan(aircraft, dist, rules, rules == FlightRules.Ifr ? Math.Min(100, dist * 0.3) : 0);
+        var fuel = MissionFuel.Plan(type, aircraft, dist, searchTrackNm);
         var baggage = type.Passengers?.Baggage ?? BaggageProfile.None;
         var bagMode = ctx.VaryBaggage ? PassengerMassMode.Randomized : PassengerMassMode.Standard;
         var sheet = LoadSheetBuilder.Build(aircraft, pax, baggage, cargo, fuel, table: ctx.Masses, rng: rng, baggageMode: bagMode);
@@ -296,8 +302,7 @@ public sealed class StandardMissionGenerator : IMissionGenerator
     private static MissionOffer? BuildWithLoad(GenerationContext ctx, Airport from, Airport to, double dist, DateTimeOffset start, MissionOffer load)
     {
         var (type, aircraft, _, _, now, _) = ctx;
-        var rules = type.FlightRules == FlightRulesRequirement.Vfr ? FlightRules.Vfr : FlightRules.Ifr;
-        var fuel = FuelPlanner.Plan(aircraft, dist, rules, rules == FlightRules.Ifr ? Math.Min(100, dist * 0.3) : 0);
+        var fuel = MissionFuel.Plan(type, aircraft, dist);
         var sheet = LoadSheetBuilder.FromMasses(aircraft, load.Passengers, load.PlannedLoad.PassengerMass, load.PlannedLoad.BaggageMass, load.Cargo, fuel);
         if (!sheet.IsWithinLimits) return null;
         var demand = ctx.DemandAt(to);

@@ -1,0 +1,44 @@
+{
+  "id": "missing_hikers",
+  "name": "Missing hikers",
+  "briefing": "A group of hikers is overdue. Their car was last seen in this area.",
+  "texts": {
+    "de": {
+      "name": "Vermisste Wanderer",
+      "briefing": "Eine Wandergruppe ist überfällig. Ihr Auto wurde zuletzt in dieser Gegend gesehen."
+    }
+  },
+  "surface": "land",
+  "objects": [
+    {
+      "titles": [
+        "Microsoft_SUV_NA_01",
+        "Microsoft_SUV_NA_01_Orange",
+        "Car Bush Utility",
+        "Pickup 01",
+        "ASO_CarUtility01"
+      ]
+    },
+    {
+      "titles": [
+        "Tarmac_Male_Summer_Caucasian",
+        "Tarmac_Male_Summer_African",
+        "Tarmac_Male_Summer_Asian",
+        "Tarmac_Male_Summer_Hispanic",
+        "Tarmac_Female_Summer_Caucasian",
+        "Tarmac_Female_Summer_African",
+        "Tarmac_Female_Summer_Asian",
+        "Tarmac_Female_Summer_Hispanic",
+        "Marshaller_Male_Summer_Caucasian",
+        "Marshaller_Female_Summer_Caucasian"
+      ],
+      "perPerson": true,
+      "distanceM": 12
+    }
+  ],
+  "people": { "min": 2, "max": 4 },
+  "sightingNm": 0.15,
+  "minRadiusNm": 2,
+  "maxRadiusNm": 4,
+  "weight": 1
+}

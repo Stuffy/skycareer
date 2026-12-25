@@ -138,6 +138,38 @@ public static class FlightSettlement
         return result;
     }
 
+    /// <summary>Reputation of a search-and-rescue flight that never reached its search area.</summary>
+    public const int NotSearchedReputation = -1;
+
+    /// <summary>
+    /// Share of the payout a search earned (without a rescue): everything when the target was found, else a base share for
+    /// reaching the area plus a part for how much of it was searched.
+    /// </summary>
+    public static decimal SearchShare(SearchPayRule rule, SearchProgress search) =>
+        search.Found ? rule.Found
+        : search.Reached ? rule.Reached + rule.Coverage * (decimal)Math.Clamp(search.Coverage, 0, 1)
+        : 0;
+
+    private static (decimal Pay, decimal RescueBonus, int Reputation) SettleSearch(SearchPayRule rule, decimal payout, SearchArea area,
+        SearchProgress search, List<string> notes)
+    {
+        decimal pay = Math.Round(payout * SearchShare(rule, search), 0);
+        if (search is { Found: true, Rescued: true })
+        {
+            notes.Add(L.F("Target found and {0} people rescued.", area.People));
+            return (pay, Math.Max(0, Math.Round(payout * rule.Rescued, 0) - pay), rule.RescuedReputation);
+        }
+        if (search.Found)
+        {
+            notes.Add(L.F("Target found at {0}.", Navigation.DegreesMinutes(area.Target)));
+            return (pay, 0, rule.FoundReputation);
+        }
+        notes.Add(search.Reached
+            ? L.F("Target not found: {0:P0} of the area searched, {1:P0} of the pay. It was at {2}.", search.Coverage, SearchShare(rule, search), Navigation.DegreesMinutes(area.Target))
+            : L.T("The search area was never reached. No payment."));
+        return (pay, 0, 0);
+    }
+
     public static SettlementResult Settle(SettlementInput i)
     {
         var r = i.Result;
@@ -173,54 +205,65 @@ public static class FlightSettlement
         if (score.SafetyPenalty > 0)
             notes.Add(L.F("Safety: overspeed warning {0} s, stall warning {1} s (score −{2}).", r.OverspeedSeconds, r.StallWarningSeconds, score.SafetyPenalty));
 
+        // A search pays by its result; bonuses and deductions then follow what was earned.
+        decimal pay = c.Payout, rescueBonus = 0;
+        int searchReputation = 0;
+        if (c.SearchArea is { } area && r.Search is { } search && outcome is FlightOutcome.Completed or FlightOutcome.Late)
+            (pay, rescueBonus, searchReputation) = SettleSearch(i.Type.Search?.Pay ?? new SearchPayRule(), c.Payout, area, search, notes);
+
         // Revenue
         int reputation;
         switch (outcome)
         {
             case FlightOutcome.Completed:
             case FlightOutcome.Late:
-                if (c.Payout > 0) lines.Add(new(LedgerCategory.MissionRevenue, c.Payout, $"{i.Type.DisplayName} {c.Origin}→{c.EffectiveDestination}"));
+                if (pay > 0) lines.Add(new(LedgerCategory.MissionRevenue, pay, $"{i.Type.DisplayName} {c.Origin}→{c.EffectiveDestination}"));
+                if (rescueBonus > 0)
+                    lines.Add(new(LedgerCategory.Bonus, rescueBonus, L.F("Rescue bonus ({0} people)", c.SearchArea!.People)));
                 if (outcome == FlightOutcome.Completed && i.Type.Pay.OnTimeBonus > 0)
-                    lines.Add(new(LedgerCategory.Bonus, Math.Round(c.Payout * i.Type.Pay.OnTimeBonus, 0), L.T("On-time bonus")));
+                    lines.Add(new(LedgerCategory.Bonus, Math.Round(pay * i.Type.Pay.OnTimeBonus, 0), L.T("On-time bonus")));
                 if (i.PackageBonus > 0)
                     lines.Add(new(LedgerCategory.Bonus, Math.Round(i.PackageBonus, 0),
                         i.PackageKind == PackageKind.Return ? L.T("Return flight bonus") : L.F("Package bonus ({0} legs)", c.LegCount)));
                 if (c.IsTour && r.MissedWaypoints is { Count: > 0 } missed)
                 {
                     int total = Math.Max(missed.Count, c.WaypointList.Count);
-                    lines.Add(new(LedgerCategory.Penalty, -Math.Round(c.Payout * missed.Count / total, 0), L.F("Waypoints missed: {0} of {1}", missed.Count, total)));
+                    lines.Add(new(LedgerCategory.Penalty, -Math.Round(pay * missed.Count / total, 0), L.F("Waypoints missed: {0} of {1}", missed.Count, total)));
                     notes.Add(L.F("Not passed: {0}", string.Join(", ", missed)));
                 }
                 if (i.StoryBonus is { Share: > 0 } story)
-                    lines.Add(new(LedgerCategory.Bonus, Math.Round(c.Payout * story.Share, 0), L.F("Story bonus: {0}", story.Title)));
+                    lines.Add(new(LedgerCategory.Bonus, Math.Round(pay * story.Share, 0), L.F("Story bonus: {0}", story.Title)));
                 if (outcome == FlightOutcome.Completed && i.Type.Timing.EarlyBonus(-lateBy) is > 0 and var early)
-                    lines.Add(new(LedgerCategory.Bonus, Math.Round(c.Payout * early, 0), L.F("Early arrival bonus ({0:N0} min)", -lateBy.TotalMinutes)));
+                    lines.Add(new(LedgerCategory.Bonus, Math.Round(pay * early, 0), L.F("Early arrival bonus ({0:N0} min)", -lateBy.TotalMinutes)));
                 if (comfort is not null && TipShare(comfort.Score) is > 0 and var tip)
-                    lines.Add(new(LedgerCategory.Bonus, Math.Round(c.Payout * tip, 0), L.F("Passenger tip (comfort {0})", comfort.Score)));
+                    lines.Add(new(LedgerCategory.Bonus, Math.Round(pay * tip, 0), L.F("Passenger tip (comfort {0})", comfort.Score)));
                 // A demanding landing only pays when it was a decent one.
                 if (Math.Abs(r.TouchdownFpm) <= i.Type.Scoring.MaxTouchdownFpm)
                     foreach (var bonus in ConditionBonuses(r.LandingConditions))
-                        lines.Add(new(LedgerCategory.Bonus, Math.Round(c.Payout * ConditionBonusShare, 0), bonus));
+                        lines.Add(new(LedgerCategory.Bonus, Math.Round(pay * ConditionBonusShare, 0), bonus));
                 if (i.Type.Handling is { } handling && r.Comfort is { } handled)
                     foreach (var breach in handling.Breaches(handled).Take(HandlingRule.MaxBreaches))
                     {
-                        lines.Add(new(LedgerCategory.Penalty, -Math.Round(c.Payout * handling.Penalty, 0), $"{handling.ReasonText}: {breach}"));
+                        lines.Add(new(LedgerCategory.Penalty, -Math.Round(pay * handling.Penalty, 0), $"{handling.ReasonText}: {breach}"));
                         notes.Add(L.F("Handling limit exceeded ({0}): {1}", handling.ReasonText, breach));
                     }
                 if (outcome == FlightOutcome.Late)
                 {
-                    lines.Add(new(LedgerCategory.Penalty, -Math.Round(c.Payout * 0.25m, 0), L.F("Late arrival {0:N0} min", lateBy.TotalMinutes)));
+                    lines.Add(new(LedgerCategory.Penalty, -Math.Round(pay * 0.25m, 0), L.F("Late arrival {0:N0} min", lateBy.TotalMinutes)));
                     notes.Add(L.F("Deadline missed by {0:N0} min.", lateBy.TotalMinutes));
                 }
                 if (score.Total < 50)
-                    lines.Add(new(LedgerCategory.Penalty, -Math.Round(c.Payout * 0.2m, 0), L.F("Customer complaint (score {0})", score.Total)));
+                    lines.Add(new(LedgerCategory.Penalty, -Math.Round(pay * 0.2m, 0), L.F("Customer complaint (score {0})", score.Total)));
                 reputation = outcome == FlightOutcome.Late ? -1 : 1 + (score.Total >= 85 ? 1 : 0) + (score.Total >= 95 ? 1 : 0);
                 foreach (var issue in r.DepartureIssues.Take(3))
                 {
-                    lines.Add(new(LedgerCategory.Penalty, -Math.Round(c.Payout * DepartureIssuePenalty, 0), L.F("Departure deviation: {0}", issue)));
+                    lines.Add(new(LedgerCategory.Penalty, -Math.Round(pay * DepartureIssuePenalty, 0), L.F("Departure deviation: {0}", issue)));
                     notes.Add(L.F("Not in order at liftoff: {0}", issue));
                 }
                 if (r.DepartureIssues.Count > 0) reputation -= 1;
+                reputation += searchReputation;
+                // Nobody earns a name by not flying to the search area.
+                if (r.Search is { Reached: false, Found: false } && c.IsSearch) reputation = Math.Min(reputation, NotSearchedReputation);
                 if (GroundServiceBonus(c) is > 0 and var serviceBonus)
                 {
                     reputation += serviceBonus;
@@ -229,7 +272,9 @@ public static class FlightSettlement
                 }
                 foreach (var (type, share) in ViolationPenalties(r.Violations))
                     if (share > 0)
-                        lines.Add(new(LedgerCategory.Penalty, -Math.Round(c.Payout * share, 0), L.F("Rule violation: {0}", ViolationText(type))));
+                        lines.Add(new(LedgerCategory.Penalty, -Math.Round(pay * share, 0), L.F("Rule violation: {0}", ViolationText(type))));
+                // Shares of nothing: a search that wasn't flown.
+                if (pay == 0) lines.RemoveAll(l => l.Amount == 0);
                 break;
             case FlightOutcome.Diverted:
                 notes.Add(L.F("Did not arrive at destination {0} (final position {1}). No payment.", c.EffectiveDestination, landedAt.Ident));

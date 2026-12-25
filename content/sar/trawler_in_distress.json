@@ -1,0 +1,23 @@
+{
+  "id": "trawler_in_distress",
+  "name": "Trawler in distress",
+  "briefing": "A trawler reported water in the engine room before contact was lost.",
+  "texts": {
+    "de": {
+      "name": "Trawler in Seenot",
+      "briefing": "Ein Trawler meldete Wassereinbruch im Maschinenraum, dann brach der Kontakt ab."
+    }
+  },
+  "surface": "sea",
+  "objects": [
+    {
+      "titles": ["FishingShip02", "FishingShip03", "Microsoft_Ships_Northwestern_1"]
+    }
+  ],
+  "people": { "min": 3, "max": 6 },
+  "sightingNm": 2.5,
+  "coastMarginNm": 5,
+  "minRadiusNm": 10,
+  "maxRadiusNm": 20,
+  "weight": 0.5
+}

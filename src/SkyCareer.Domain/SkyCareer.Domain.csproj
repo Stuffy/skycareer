@@ -4,6 +4,11 @@
     <ProjectReference Include="..\SkyCareer.Localization\SkyCareer.Localization.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Land/water grid from Natural Earth, built by tools/make_landmask.py. "bin" is also a language code, hence WithCulture. -->
+    <EmbeddedResource Include="World\landmask.bin.gz" LogicalName="SkyCareer.Domain.World.landmask.bin.gz" WithCulture="false" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -59,6 +59,16 @@
             <NavInfo From="now.Position" Destination="dest" SpeedKt="now.GroundSpeedKt" MagVar="now.MagVar"
                      TrackTrue="@(now.TrackTrueDeg ?? now.HeadingTrueDeg)" Live="true" Class="mt-2" />
         }
+        @if (Monitor.SearchStatus is { } search && Monitor.Latest is { } searching)
+        {
+            string height = $"{searching.AltitudeAglFt:N0} ft AGL";
+            <SearchInfo Area="search.Area" From="searching.Position" SpeedKt="searching.GroundSpeedKt" MagVar="searching.MagVar" Progress="search.Progress"
+                        RescueShare="search.RescueShare" AglFt="searching.AltitudeAglFt" NotShown="Departure.SearchScene.TargetMissing" Class="mt-2" />
+            <div class="mt-2">
+                <MissionMap Height="340px" Search="MissionMap.SearchOverlay.From(Monitor, Career)"
+                            Live="(searching.Latitude, searching.Longitude, height)" />
+            </div>
+        }
         @if (Monitor.TourProgress is { Waypoints.Count: > 0 } tour && Monitor.Latest is { } here)
         {
             var next = tour.Waypoints.Select((w, i) => (w, i)).FirstOrDefault(x => !tour.Passed.Contains(x.i));

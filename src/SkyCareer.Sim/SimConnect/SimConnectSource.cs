@@ -12,11 +12,14 @@ namespace SkyCareer.Sim.SimConnectIntegration;
 /// Live connection to MSFS 2024. Runs its own message pump thread, reconnects automatically when the sim
 /// starts or restarts, and converts raw SimVars (pounds, feet/second, …) into <see cref="Telemetry"/>.
 /// </summary>
-public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAircraftInspector, IAirportFacilityReader
+public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAircraftInspector, IAirportFacilityReader, ISimObjectSpawner
 {
     private enum Definition { Telemetry = 1, FuelTankWrite = 3, AirportFacility = 4, StationBase = 100 }
     private enum Request { Telemetry = 1 }
     private enum SysEvent { Pause = 1, Crashed = 2, SimStart = 3 }
+    /// <summary>Events sent to the sim; they share their numbers with <see cref="SysEvent"/>.</summary>
+    private enum ClientEvent { FreezePosition = 10 }
+    private enum EventPriority : uint { Highest = 1 }
 
     /// <summary>One-shot requests get ids from here up so they never collide with the fixed ones above.</summary>
     private const int DynamicIdStart = 1000;
@@ -122,9 +125,12 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
                 _sc.OnRecvException += OnException;
                 _sc.OnRecvFacilityData += OnFacilityData;
                 _sc.OnRecvFacilityDataEnd += OnFacilityDataEnd;
+                _sc.OnRecvAssignedObjectId += OnAssignedObjectId;
+                _sc.OnRecvEnumerateSimobjectAndLiveryList += OnObjectList;
                 RegisterTelemetry(_sc);
                 RegisterTankWrite(_sc);
                 RegisterAirportFacility(_sc);
+                _sc.MapClientEventToSimEvent(ClientEvent.FreezePosition, "FREEZE_LATITUDE_LONGITUDE_SET");
                 _sc.SubscribeToSystemEvent(SysEvent.Pause, "Pause_EX1");
                 _sc.SubscribeToSystemEvent(SysEvent.Crashed, "Crashed");
                 _sc.SubscribeToSystemEvent(SysEvent.SimStart, "SimStart");
@@ -317,11 +323,12 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
     }
 
     /// <summary>
-    /// Defines a temporary data definition, requests it once for the user aircraft and awaits the result.
+    /// Defines a temporary data definition, requests it once for the user aircraft (or another object) and awaits the result.
     /// <paramref name="define"/> adds the variables; it must call the supplied tracker after each SimConnect call
     /// so exceptions can be matched back to this request.
     /// </summary>
-    private async Task<T> RequestOnceAsync<T>(Action<SimConnect, Definition, Action> define, CancellationToken ct) where T : struct
+    private async Task<T> RequestOnceAsync<T>(Action<SimConnect, Definition, Action> define, CancellationToken ct,
+        uint? objectId = null) where T : struct
     {
         uint id = (uint)Interlocked.Increment(ref _nextId);
         var def = (Definition)id;
@@ -337,7 +344,7 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
             }
             define(sc, def, Track);
             sc.RegisterDataDefineStruct<T>(def);
-            sc.RequestDataOnSimObject((Request)id, def, SimConnect.SIMCONNECT_OBJECT_ID_USER,
+            sc.RequestDataOnSimObject((Request)id, def, objectId ?? SimConnect.SIMCONNECT_OBJECT_ID_USER,
                 SIMCONNECT_PERIOD.ONCE, SIMCONNECT_DATA_REQUEST_FLAG.DEFAULT, 0, 0, 0);
             Track();
         }
@@ -536,6 +543,130 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
         }
     }
 
+    private readonly ConcurrentDictionary<uint, SpawnedObject> _spawned = new();
+    private readonly ConcurrentDictionary<uint, List<SimObjectTitle>> _objectLists = new();
+
+    public IReadOnlyList<SpawnedObject> Spawned => _spawned.Values.OrderBy(o => o.Id).ToList();
+
+    /// <summary>Sends a request answered by its own message (not by data of a definition) and awaits it; rejections arrive as exceptions.</summary>
+    private async Task<object> AwaitAnswerAsync(Action<SimConnect, Request> send, TimeSpan timeout, CancellationToken ct, uint? requestId = null)
+    {
+        uint id = requestId ?? (uint)Interlocked.Increment(ref _nextId);
+        var tcs = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = tcs;
+        try
+        {
+            lock (_lock)
+            {
+                var sc = _sc ?? throw new InvalidOperationException("Not connected to the simulator.");
+                send(sc, (Request)id);
+                _packetToRequest[sc.GetLastSentPacketID()] = id;
+            }
+            return await tcs.Task.WaitAsync(timeout, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pending.TryRemove(id, out _);
+            foreach (var kv in _packetToRequest.Where(kv => kv.Value == id)) _packetToRequest.TryRemove(kv.Key, out _);
+        }
+    }
+
+    public async Task<IReadOnlyList<SimObjectTitle>> ListObjectsAsync(SimObjectKind kind, CancellationToken ct = default)
+    {
+        uint id = (uint)Interlocked.Increment(ref _nextId);
+        _objectLists[id] = [];
+        try
+        {
+            var type = kind switch
+            {
+                SimObjectKind.Boat => SIMCONNECT_SIMOBJECT_TYPE.BOAT,
+                SimObjectKind.GroundVehicle => SIMCONNECT_SIMOBJECT_TYPE.GROUND,
+                SimObjectKind.Animal => SIMCONNECT_SIMOBJECT_TYPE.ANIMAL,
+                _ => SIMCONNECT_SIMOBJECT_TYPE.ALL
+            };
+            return (IReadOnlyList<SimObjectTitle>)await AwaitAnswerAsync((sc, request) => sc.EnumerateSimObjectsAndLiveries(request, type),
+                TimeSpan.FromSeconds(20), ct, id).ConfigureAwait(false);
+        }
+        finally
+        {
+            _objectLists.TryRemove(id, out _);
+        }
+    }
+
+    /// <summary>The list arrives in several messages; the last one completes the request.</summary>
+    private void OnObjectList(SimConnect sender, SIMCONNECT_RECV_ENUMERATE_SIMOBJECT_AND_LIVERY_LIST data)
+    {
+        if (!_objectLists.TryGetValue(data.dwRequestID, out var list)) return;
+        foreach (var item in data.rgData.OfType<SIMCONNECT_ENUMERATE_SIMOBJECT_LIVERY>())
+            list.Add(new SimObjectTitle(item.AircraftTitle ?? "", item.LiveryName ?? ""));
+        if (data.dwEntryNumber + 1 >= data.dwOutOf && _pending.TryRemove(data.dwRequestID, out var tcs))
+            tcs.TrySetResult(list);
+    }
+
+    public async Task<SpawnedObject> SpawnAsync(string title, SimObjectPlacement placement, string livery = "", CancellationToken ct = default)
+    {
+        var at = new SIMCONNECT_DATA_INITPOSITION
+        {
+            Latitude = placement.Position.Latitude, Longitude = placement.Position.Longitude, Altitude = placement.AltitudeFt,
+            Heading = placement.HeadingTrueDeg, OnGround = placement.OnGround ? 1u : 0u, Airspeed = 0
+        };
+        uint id = (uint)await AwaitAnswerAsync((sc, request) => sc.AICreateSimulatedObject_EX1(title, livery, at, request),
+            TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+        return _spawned[id] = new SpawnedObject(id, title, placement);
+    }
+
+    private void OnAssignedObjectId(SimConnect sender, SIMCONNECT_RECV_ASSIGNED_OBJECT_ID data)
+    {
+        if (_pending.TryRemove(data.dwRequestID, out var tcs)) tcs.TrySetResult(data.dwObjectID);
+        // Answered after the request timed out: nobody knows the object, so it must not stay in the world.
+        else sender.AIRemoveObject(data.dwObjectID, (Request)(uint)Interlocked.Increment(ref _nextId));
+    }
+
+    public async Task<SimObjectState> ReadObjectAsync(uint id, CancellationToken ct = default)
+    {
+        var place = await RequestOnceAsync<ObjectPlace>(Vars(
+            F64("PLANE LATITUDE", "degrees"), F64("PLANE LONGITUDE", "degrees"), F64("PLANE ALTITUDE", "feet")), ct, id).ConfigureAwait(false);
+        var state = new SimObjectState(new GeoPosition(place.Latitude, place.Longitude), place.AltitudeFt);
+        try
+        {
+            var d = await RequestOnceAsync<ObjectDetails>(Vars(
+                F64("GROUND ALTITUDE", "feet"), F64("SIM ON GROUND", "bool"), F64("PLANE PITCH DEGREES", "degrees"),
+                F64("PLANE BANK DEGREES", "degrees"), F64("SURFACE TYPE", "enum")), ct, id).ConfigureAwait(false);
+            return state with
+            {
+                GroundAltitudeFt = d.GroundAltitudeFt, OnGround = d.OnGround != 0, PitchDeg = d.Pitch, BankDeg = d.Bank, SurfaceType = (int)d.SurfaceType
+            };
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException)
+        {
+            return state;
+        }
+    }
+
+    public async Task FreezeAsync(uint id, CancellationToken ct = default)
+    {
+        try
+        {
+            await AwaitAnswerAsync((sc, _) => sc.TransmitClientEvent(id, ClientEvent.FreezePosition, 1, EventPriority.Highest,
+                SIMCONNECT_EVENT_FLAG.GROUPID_IS_PRIORITY), TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException) { } // no answer = accepted
+    }
+
+    public async Task RemoveAsync(uint id, CancellationToken ct = default)
+    {
+        try
+        {
+            // Like a write, a removal is only answered when it is rejected.
+            await AwaitAnswerAsync((sc, request) => sc.AIRemoveObject(id, request), TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException) { }
+        finally
+        {
+            _spawned.TryRemove(id, out _);
+        }
+    }
+
     public async Task StopAsync()
     {
         _cts?.Cancel();
@@ -556,6 +687,7 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
             _sc?.Dispose();
             _sc = null;
             _registeredStations.Clear();
+            _spawned.Clear();
         }
         foreach (var id in _pending.Keys)
             if (_pending.TryRemove(id, out var tcs)) tcs.TrySetException(new InvalidOperationException("Simulator disconnected."));
@@ -635,6 +767,12 @@ public sealed class SimConnectSource : IFlightDataSource, IAircraftLoader, IAirc
             LeftAux = q[5], RightAux = q[6], LeftTip = q[7], RightTip = q[8], External1 = q[9], External2 = q[10]
         };
     }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct ObjectPlace { public double Latitude, Longitude, AltitudeFt; }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    private struct ObjectDetails { public double GroundAltitudeFt, OnGround, Pitch, Bank, SurfaceType; }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private struct SingleValue { public double Value; }

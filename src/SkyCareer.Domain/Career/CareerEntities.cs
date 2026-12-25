@@ -201,6 +201,10 @@ public sealed class MissionContract
     public string? RevisedDestination { get; set; }
     /// <summary>Waypoints of a round trip (<see cref="World.TourWaypoint"/> text); null for ordinary jobs.</summary>
     public string? Waypoints { get; set; }
+    /// <summary>Search circle and hidden target of a search-and-rescue job (<see cref="World.SearchArea"/> text); null for other jobs.</summary>
+    public string? Search { get; set; }
+    /// <summary>How far the search had come (<see cref="World.SearchProgress"/> text), stored in flight for a restart without recording.</summary>
+    public string? SearchState { get; set; }
     /// <summary>The recurring client the job is for (content/clients); null for anonymous jobs.</summary>
     public string? ClientId { get; set; }
     /// <summary>The client's story chain and the step (0-based) this job is; null for ordinary jobs.</summary>
@@ -229,6 +233,9 @@ public sealed class MissionContract
     public string EffectiveDestination => RevisedDestination ?? Destination;
     public InFlightEventKind? Event => Enum.TryParse<InFlightEventKind>(EventKind, out var kind) ? kind : null;
     public bool IsTour => !string.IsNullOrEmpty(Waypoints);
+    /// <summary>Parsed <see cref="Search"/>. Its target position must stay hidden until it was sighted.</summary>
+    public World.SearchArea? SearchArea => World.SearchArea.Parse(Search);
+    public bool IsSearch => !string.IsNullOrEmpty(Search);
     public IReadOnlyList<string> DepartureIssueList =>
         string.IsNullOrEmpty(DepartureIssues) ? [] : DepartureIssues.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     public IReadOnlyList<GroundService> GroundServiceList => GroundServiceCodec.Parse(GroundServices);

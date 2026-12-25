@@ -12,7 +12,7 @@ namespace SkyCareer.App.Services;
 /// App-wide owner of the data source and the current flight session. UI components subscribe to
 /// <see cref="Changed"/> and re-render; they never talk to SimConnect directly.
 /// </summary>
-public sealed class FlightMonitorService : IFlightSessionHost, IAsyncDisposable
+public sealed class FlightMonitorService : IFlightSessionHost, ISearchSceneHost, IAsyncDisposable
 {
     private readonly Lock _sessionLock = new();
     private IFlightDataSource? _source;
@@ -47,6 +47,8 @@ public sealed class FlightMonitorService : IFlightSessionHost, IAsyncDisposable
     public IAircraftInspector? Inspector => Connection == ConnectionState.Connected ? _source as IAircraftInspector : null;
     public IAirportFacilityReader? Facilities => Connection == ConnectionState.Connected ? _source as IAirportFacilityReader : null;
 
+    public ISimObjectSpawner? Spawner => Connection == ConnectionState.Connected ? _source as ISimObjectSpawner : null;
+
     public Task ConnectLiveAsync() =>
         StartAsync(FlightDataSourceFactory.CreateLive()
             ?? throw new InvalidOperationException("This build has no SimConnect support. Install the MSFS 2024 SDK and rebuild."), "MSFS 2024");
@@ -70,6 +72,33 @@ public sealed class FlightMonitorService : IFlightSessionHost, IAsyncDisposable
     public void SetWaypoints(IReadOnlyList<Domain.World.TourWaypoint> waypoints)
     {
         lock (_sessionLock) Session?.SetWaypoints(waypoints);
+    }
+
+    public void SetSearch(Domain.World.SearchArea search)
+    {
+        lock (_sessionLock) Session?.SetSearch(search);
+    }
+
+    public Domain.World.SearchProgress? Search
+    {
+        get { lock (_sessionLock) return Session?.Search?.Progress; }
+    }
+
+    /// <summary>The current search for the display: area, progress and how far a pick-up has come (0–1); null without one.</summary>
+    public (Domain.World.SearchArea Area, Domain.World.SearchProgress Progress, double RescueShare)? SearchStatus
+    {
+        get { lock (_sessionLock) return Session?.Search is { } s ? (s.Area, s.Progress, s.RescueShare) : null; }
+    }
+
+    /// <summary>The searched part of the circle for drawing (see <see cref="SearchTracker.SearchedMap"/>); null without a search.</summary>
+    public string? SearchedMap
+    {
+        get { lock (_sessionLock) return Session?.Search?.SearchedMap(); }
+    }
+
+    public bool MoveSearchTarget(Domain.GeoPosition position)
+    {
+        lock (_sessionLock) return Session?.Search?.MoveTarget(position) ?? false;
     }
 
     public void BeginFlight(Guid? contractId = null)
@@ -98,13 +127,16 @@ public sealed class FlightMonitorService : IFlightSessionHost, IAsyncDisposable
     /// and keeps recording. Without a journal the session is picked up from the current state (times estimated from
     /// <paramref name="startedAt"/>). Returns false when there is neither a journal nor live telemetry.
     /// </summary>
-    public bool ResumeFlight(Guid contractId, DateTimeOffset startedAt, double? fuelAtBlockOffKg = null, bool live = true)
+    public bool ResumeFlight(Guid contractId, DateTimeOffset startedAt, double? fuelAtBlockOffKg = null, bool live = true,
+        Domain.World.SearchArea? search = null, Domain.World.SearchProgress? searchSoFar = null)
     {
         var history = FlightJournal.Read(TracksDirectory, contractId);
         var current = Latest;
         if (history.Count == 0 && (current is null || !live)) return false;
 
         var session = new FlightSession();
+        // The recording tells the search's progress itself; the stored one only stands in when it is missing.
+        if (search is not null) session.SetSearch(search, history.Count == 0 ? searchSoFar : null);
         foreach (var t in history) session.Process(t);
         if (history.Count == 0) session.Resume(current!, startedAt, fuelAtBlockOffKg);
         else session.ContinueAfterRestart(startedAt);
@@ -138,11 +170,12 @@ public sealed class FlightMonitorService : IFlightSessionHost, IAsyncDisposable
         Changed?.Invoke();
     }
 
-    public JournalEnd? ReadJournalEnd(Guid contractId)
+    public JournalEnd? ReadJournalEnd(Guid contractId, Domain.World.SearchArea? search = null)
     {
         var history = FlightJournal.Read(TracksDirectory, contractId);
         if (history.Count == 0) return null;
         var session = new FlightSession();
+        if (search is not null) session.SetSearch(search);
         foreach (var t in history) session.Process(t);
         return new JournalEnd(history[^1], session.Phases.Phase);
     }

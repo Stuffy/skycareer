@@ -4,6 +4,7 @@
   "name": "Cessna 172 Skyhawk",
   "icaoType": "C172",
   "deliveryAirport": "KIDP",
+  "deliveryCentres": ["EDDL", "WSSL"],
   "simMatch": ["C172", "Skyhawk"],
   "operatingEmptyKg": 767,
   "maxZeroFuelKg": 1111,

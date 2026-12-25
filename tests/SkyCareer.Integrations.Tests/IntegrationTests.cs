@@ -270,8 +270,8 @@ public class PlnTests
     [Fact]
     public void Position_uses_msfs_dms_format()
     {
-        Assert.Equal("N50° 2' 0.00\",E8° 34' 14.00\",+000364.00", PlnExporter.Lla(Eddf.Position, 364));
-        Assert.Equal("S33° 56' 46.00\",W118° 24' 29.00\",-000010.00", PlnExporter.Lla(new GeoPosition(-33.946111, -118.408056), -10));
+        Assert.Equal("N50° 1' 59.9988\",E8° 34' 14.0016\",+000364.00", PlnExporter.Lla(Eddf.Position, 364));
+        Assert.Equal("S33° 56' 45.9996\",W118° 24' 29.0016\",-000010.00", PlnExporter.Lla(new GeoPosition(-33.946111, -118.408056), -10));
     }
 
     [Fact]
@@ -286,14 +286,14 @@ public class PlnTests
     }
 
     [Fact]
-    public async Task Plan_contains_departure_destination_and_waypoints()
+    public async Task Plan_names_departure_and_destination()
     {
         var doc = PlnExporter.Build(Eddf, Eddm, PlanRules.Vfr);
         var plan = doc.Root!.Element("FlightPlan.FlightPlan")!;
         Assert.Equal("VFR", plan.Element("FPType")!.Value);
         Assert.Equal("EDDF", plan.Element("DepartureID")!.Value);
         Assert.Equal("EDDM", plan.Element("DestinationID")!.Value);
-        Assert.Equal(["EDDF", "EDDM"], plan.Elements("ATCWaypoint").Select(w => w.Attribute("id")!.Value));
+        Assert.Empty(plan.Elements("ATCWaypoint"));     // the airports are only named by their ids
 
         var dir = Path.Combine(Path.GetTempPath(), $"skyc-pln-{Guid.NewGuid():N}");
         try
@@ -309,31 +309,40 @@ public class PlnTests
     }
 
     [Fact]
+    public void User_waypoints_look_like_those_of_a_plan_saved_by_the_efb()
+    {
+        // From a plan saved by MSFS 2024: <ATCWaypoint id="2017S14449E"> with nothing but its WorldPosition.
+        var point = new GeoPosition(-(20 + 17 / 60.0 + 37.5927 / 3600), 144 + 49 / 60.0 + 26.6047 / 3600);
+        var doc = PlnExporter.Build(Eddf, Eddf, PlanRules.Vfr, via: [new TourWaypoint("SEARCH", point), new TourWaypoint("Bad Homburg", new GeoPosition(50.23, 8.6))]);
+        Assert.Empty(doc.Root!.Attributes());
+        var plan = doc.Root.Element("FlightPlan.FlightPlan")!;
+        Assert.Equal(["DepartureID", "DestinationID", "Title", "Descr", "FPType", "CruisingAlt", "AppVersion", "ATCWaypoint", "ATCWaypoint"],
+            plan.Elements().Select(e => e.Name.LocalName));
+        Assert.Equal(("EDDF", "EDDF"), (plan.Element("DepartureID")!.Value, plan.Element("DestinationID")!.Value));
+        Assert.Equal("12", plan.Element("AppVersion")!.Element("AppVersionMajor")!.Value);
+        var first = plan.Elements("ATCWaypoint").First();
+        Assert.Equal("2017S14449E", first.Attribute("id")!.Value);
+        Assert.Equal("S20° 17' 37.5927\",E144° 49' 26.6047\",+000000.00", Assert.Single(first.Elements(), e => e.Name == "WorldPosition").Value);
+        Assert.Single(first.Elements());
+        Assert.Equal("5013N00836E", plan.Elements("ATCWaypoint").Last().Attribute("id")!.Value);
+    }
+
+    [Fact]
     public void Airfields_unknown_to_the_sim_become_user_waypoints()
     {
         var strip = new Airport("BR-2197", "Fazenda Strip", new GeoPosition(-12.5, -45.25), AirportSize.Small, 700, [RunwaySurface.Grass], "BR", 2400);
-        var plan = PlnExporter.Build(Eddf, strip, PlanRules.Vfr).Root!.Element("FlightPlan.FlightPlan")!;
+        static (string? From, string Via, string? To) Route(System.Xml.Linq.XDocument doc)
+        {
+            var plan = doc.Root!.Element("FlightPlan.FlightPlan")!;
+            return (plan.Element("DepartureID")?.Value, string.Join(" ", plan.Elements("ATCWaypoint").Select(w => w.Attribute("id")!.Value)), plan.Element("DestinationID")?.Value);
+        }
 
-        Assert.Equal("BR2197", plan.Element("DestinationID")!.Value);
-        var waypoints = plan.Elements("ATCWaypoint").ToList();
-        Assert.Equal("Airport", waypoints[0].Element("ATCWaypointType")!.Value);
-        Assert.Equal("BR2197", waypoints[1].Attribute("id")!.Value);
-        Assert.Equal("User", waypoints[1].Element("ATCWaypointType")!.Value);
-        Assert.Null(waypoints[1].Element("ICAO"));
-        Assert.StartsWith("S12° 30' 0.00\",W45° 15'", waypoints[1].Element("WorldPosition")!.Value);
-
-        // MSFS only loads plans ending at an airport: with an anchor the strip becomes the waypoint before it.
-        var anchored = PlnExporter.Build(Eddf, strip, PlanRules.Vfr, destinationAnchor: Eddm).Root!.Element("FlightPlan.FlightPlan")!;
-        Assert.Equal("EDDM", anchored.Element("DestinationID")!.Value);
-        Assert.Equal(["EDDF", "BR2197", "EDDM"], anchored.Elements("ATCWaypoint").Select(w => w.Attribute("id")!.Value));
-        Assert.Equal(["Airport", "User", "Airport"], anchored.Elements("ATCWaypoint").Select(w => w.Element("ATCWaypointType")!.Value));
-        var fromStrip = PlnExporter.Build(strip, Eddm, PlanRules.Vfr, originAnchor: Eddf).Root!.Element("FlightPlan.FlightPlan")!;
-        Assert.Equal("EDDF", fromStrip.Element("DepartureID")!.Value);
-        Assert.Equal(["EDDF", "BR2197", "EDDM"], fromStrip.Elements("ATCWaypoint").Select(w => w.Attribute("id")!.Value));
-
-        // A strip the sim was asked about and knows keeps its airport record.
-        var known = PlnExporter.Build(Eddf, strip with { InSim = true }, PlanRules.Vfr).Root!.Element("FlightPlan.FlightPlan")!;
-        Assert.Equal("Airport", known.Elements("ATCWaypoint").Last().Element("ATCWaypointType")!.Value);
-        Assert.Equal("BR-2197", known.Element("DestinationID")!.Value);
+        // MSFS only loads plans between airports it knows: with an anchor the strip becomes the waypoint next to it.
+        Assert.Equal(("EDDF", "1230S04515W", "EDDM"), Route(PlnExporter.Build(Eddf, strip, PlanRules.Vfr, destinationAnchor: Eddm)));
+        Assert.Equal(("EDDF", "1230S04515W", "EDDM"), Route(PlnExporter.Build(strip, Eddm, PlanRules.Vfr, originAnchor: Eddf)));
+        // Without one the plan ends at the strip.
+        Assert.Equal(("EDDF", "1230S04515W", null), Route(PlnExporter.Build(Eddf, strip, PlanRules.Vfr)));
+        // A strip the sim was asked about and knows is named like any airport.
+        Assert.Equal(("EDDF", "", "BR-2197"), Route(PlnExporter.Build(Eddf, strip with { InSim = true }, PlanRules.Vfr)));
     }
 }

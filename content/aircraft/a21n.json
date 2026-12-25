@@ -4,6 +4,7 @@
   "name": "Airbus A321LR",
   "icaoType": "A21N",
   "deliveryAirport": "EDHI",
+  "deliveryCentres": ["KBFM", "ZBTJ"],
   "simMatch": ["A321", "A21N"],
   "simBriefAirframe": "A21N",
   "operatingEmptyKg": 49989,

@@ -1,0 +1,45 @@
+{
+  "id": "stranded_car",
+  "name": "Stranded car",
+  "briefing": "The occupants of a broken-down car called for help but couldn't say where they are.",
+  "texts": {
+    "de": {
+      "name": "Liegengebliebenes Auto",
+      "briefing": "Die Insassen eines liegengebliebenen Autos haben Hilfe gerufen, konnten ihren Standort aber nicht nennen."
+    }
+  },
+  "surface": "land",
+  "objects": [
+    {
+      "titles": [
+        "Microsoft_SUV_NA_Vintage_Red",
+        "Microsoft_SUV_NA_Vintage_Blue",
+        "Microsoft_Truck_NA_Vintage_01_Red",
+        "Microsoft_Truck_NA_Vintage_01_White",
+        "Microsoft_Van_EUR_Red",
+        "Car Bush Passengers"
+      ]
+    },
+    {
+      "titles": [
+        "Tarmac_Male_Summer_Caucasian",
+        "Tarmac_Male_Summer_African",
+        "Tarmac_Male_Summer_Asian",
+        "Tarmac_Male_Summer_Hispanic",
+        "Tarmac_Female_Summer_Caucasian",
+        "Tarmac_Female_Summer_African",
+        "Tarmac_Female_Summer_Asian",
+        "Tarmac_Female_Summer_Hispanic",
+        "Marshaller_Male_Summer_Caucasian",
+        "Marshaller_Female_Summer_Caucasian"
+      ],
+      "perPerson": true,
+      "distanceM": 12
+    }
+  ],
+  "people": { "min": 1, "max": 4 },
+  "sightingNm": 0.8,
+  "minRadiusNm": 4,
+  "maxRadiusNm": 6,
+  "weight": 1
+}

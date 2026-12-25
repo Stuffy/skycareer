@@ -1,6 +1,7 @@
 using SkyCareer.Application;
 using SkyCareer.Domain.Career;
 using SkyCareer.Domain.World;
+using SkyCareer.Integrations.BeyondAtc;
 using SkyCareer.Localization;
 using SkyCareer.Missions;
 using SkyCareer.Missions.Departure;
@@ -25,6 +26,9 @@ public sealed class EfbStatusBuilder
     private int _careerVersion;
     private static readonly string[] TabIds = ["flight", "load", "data", "settlement"];
     private volatile string _tab = "flight";
+    /// <summary>The shell's last answer to a route hand-over and the job it was for.</summary>
+    private volatile RouteAnswer? _routeAnswer;
+    private int _routeAnswers;
 
     public EfbStatusBuilder(FlightMonitorService monitor, DepartureCoordinator departure, CareerService career)
     {
@@ -82,8 +86,57 @@ public sealed class EfbStatusBuilder
             Waiting = automation.Waiting is { } waiting && jobId is { } waitingJob
                 ? new EfbWaiting(waitingJob, L.F("{0} – the GSX receipts then belong to the settlement.", waiting), L.T("Settle now"))
                 : null,
+            Route = RoutePanel(job),
             Tabs = tabs
         };
+    }
+
+    // ---------- Route for the EFB and the avionics ----------
+
+    private EfbRoutePanel? RoutePanel(JobInfo? job)
+    {
+        if (job?.Route is not { } route) return null;
+        var answer = _routeAnswer is { } a && a.Job == job.Contract.Id ? a.Result : null;
+        string? result = answer switch
+        {
+            null => null,
+            { Ok: false } => L.T("MSFS didn't take the route over. Details are in the SkyCareer log."),
+            { Target: "avionics" } => L.T("Route sent to the avionics. Check it there."),
+            { Kept: var kept, Total: var total } when kept < total => L.F("The EFB only kept {0} of {1} waypoints.", kept, total),
+            _ => L.T("The route is in the EFB.")
+        };
+        var ends = new[] { route.Departure?.Ident }.Concat(route.Waypoints.Select(PlnExporter.WaypointId)).Append(route.Destination?.Ident);
+        return new EfbRoutePanel(string.Join(" → ", ends.Where(x => x is not null)), L.T("Route to EFB"), L.T("Route to avionics"),
+            L.T("MSFS doesn't answer. Restart MSFS so it loads the current SkyCareer EFB app."),
+            Volatile.Read(ref _routeAnswers), result, answer is null ? null : !answer.Ok || answer.Kept < answer.Total && answer.Target != "avionics" ? "bad" : "ok");
+    }
+
+    /// <summary>The tracked job's route for the shell; null without a job or when its OFP has the route.</summary>
+    public async Task<EfbRoute?> RouteAsync()
+    {
+        var job = await JobAsync(_monitor.ContractId, _departure.Automation.EventVersion).ConfigureAwait(false);
+        return job?.Route is not { } r ? null : new EfbRoute(r.Departure?.Ident, r.Destination?.Ident, r.Rules == PlanRules.Vfr, r.CruiseAltitudeFt,
+            r.Waypoints.Select(p => new EfbRoutePoint(PlnExporter.WaypointId(p), p.Latitude, p.Longitude)).ToList());
+    }
+
+    public void RouteHandedOver(EfbRouteResult result)
+    {
+        if (_monitor.ContractId is not { } job) return;
+        _routeAnswer = new RouteAnswer(job, result);
+        Interlocked.Increment(ref _routeAnswers);
+    }
+
+    private sealed record RouteAnswer(Guid Job, EfbRouteResult Result);
+
+    /// <summary>Direct route incl. search centre or tour waypoints, like the .pln export; an OFP's own route comes from SimBrief.</summary>
+    private async Task<PlanRoute?> LoadRouteAsync(MissionContract c, MissionType? type, Airport? from, Airport? to)
+    {
+        if (from is null || to is null || type is null || !string.IsNullOrWhiteSpace(c.OfpRoute)) return null;
+        var originAnchor = from.KnownToSim ? null : await _career.NearestSimAirportAsync(from.Position).ConfigureAwait(false) ?? (to.KnownToSim ? to : null);
+        var destinationAnchor = to.KnownToSim ? null : await _career.NearestSimAirportAsync(to.Position).ConfigureAwait(false) ?? (from.KnownToSim ? from : null);
+        return PlnExporter.Route(from, to, type.FlightRules == FlightRulesRequirement.Vfr ? PlanRules.Vfr : PlanRules.Ifr,
+            originAnchor: originAnchor, destinationAnchor: destinationAnchor,
+            via: c.SearchArea is { } area ? [new TourWaypoint("SEARCH", area.Center)] : c.WaypointList);
     }
 
     // ---------- Header and flight tab ----------
@@ -96,7 +149,9 @@ public sealed class EfbStatusBuilder
 
         var c = job.Contract;
         var readiness = _departure.Automation.Readiness.GetValueOrDefault(c.Id);
-        string route = c.IsTour ? L.F("{0} – round trip", c.Origin)
+        // No round arrow here: the EFB's font doesn't have it.
+        string route = c.SearchArea is { } area ? $"{c.Origin} → {MissionTexts.SearchTarget(_career, area)} → {c.Destination}"
+            : c.IsTour ? L.F("{0} – round trip", c.Origin)
             : c.RevisedDestination is not null ? $"{c.Origin} → {c.EffectiveDestination} ({L.F("instead of {0}", c.Destination)})"
             : $"{c.Origin} → {c.Destination}";
         string subtitle = c.LegCount > 1 ? $"{job.TypeName} · {L.F("leg {0} of {1}", c.PackageLeg ?? 1, c.LegCount)}" : job.TypeName;
@@ -131,6 +186,12 @@ public sealed class EfbStatusBuilder
                 .Select(i => new EfbRow(i.Label, string.IsNullOrEmpty(i.Detail) ? MissionTexts.LightText(i.Light) : i.Detail, LightTone(i.Light)))
                 .ToList();
             sections.Add(new EfbSection(L.F("Departure check: {0}", MissionTexts.LightText(readiness.Overall)), checks));
+        }
+
+        if (_monitor.SearchStatus is { } search && now is { } searching)
+        {
+            // On top in flight: it is what the pilot looks at while searching.
+            sections.Insert(searching.OnGround ? sections.Count : 0, SearchSection(search, searching));
         }
 
         if (job.Destination is { } dest && now is { } here && (here.Latitude != 0 || here.Longitude != 0))
@@ -191,6 +252,48 @@ public sealed class EfbStatusBuilder
             sections.Add(new EfbSection(handling.ReasonText, limits));
         }
         return sections;
+    }
+
+    /// <summary>The search: where the circle is and how it goes; the target's position only once it was sighted.</summary>
+    private EfbSection SearchSection((SearchArea Area, SearchProgress Progress, double RescueShare) search, Telemetry now)
+    {
+        var (area, progress, rescueShare) = search;
+        string To(Domain.GeoPosition p) => Navigation.DirectTo(now.Position, p, now.GroundSpeedKt, now.MagVar) is var nav
+            ? $"{nav.CourseText} · {nav.DistanceNm:N1} nm" : "";
+        var rows = new List<EfbRow>();
+        var notes = new List<EfbNote>();
+        if (area.People > 0) rows.Add(new(L.T("People"), area.People.ToString()));
+        if (progress.Found)
+        {
+            bool pickUp = area.RescuePossible && !progress.Rescued;
+            rows.Add(new(L.T("Search target"), pickUp ? To(area.Target) : progress.Rescued ? L.T("rescued") : L.T("sighted"), "ok"));
+            if (pickUp)
+            {
+                if (rescueShare > 0) rows.Add(new(L.T("Pick-up"), rescueShare.ToString("P0"), "ok"));
+                notes.Add(new(MissionTexts.Rescue(area)));
+            }
+            else notes.Add(new(L.T("Return to base."), "ok"));
+            if (_departure.SearchScene.TargetMissing && !progress.Rescued) notes.Add(new(L.T("MSFS couldn't show the target. Its position counts all the same."), "warn"));
+        }
+        else
+        {
+            rows.Add(new(L.T("Centre of the circle"), To(area.Center)));
+            rows.Add(new(L.T("Coordinates"), Navigation.DegreesMinutes(area.Center)));
+            rows.Add(new(L.T("Radius"), $"{area.RadiusNm:0.#} nm"));
+            rows.Add(new(L.T("Searched"), progress.Coverage.ToString("P0")));
+            rows.Add(new(L.T("Search height"), L.F("{0:N0} of at most {1:N0} ft AGL", now.AltitudeAglFt, area.MaxAglFt),
+                now.OnGround ? null : now.AltitudeAglFt <= area.MaxAglFt ? "ok" : "bad"));
+            rows.Add(new(L.T("Leg spacing"), L.F("about {0:0.0} nm", 2 * area.SightingNm)));
+        }
+        EfbPoint Point(Domain.GeoPosition p)
+        {
+            var (east, north) = area.OffsetNm(p);
+            return new EfbPoint(Math.Round(east / area.RadiusNm, 3), Math.Round(north / area.RadiusNm, 3));
+        }
+        var sketch = _monitor.SearchedMap is { } searched && (now.Latitude != 0 || now.Longitude != 0)
+            ? new EfbSketch(Point(now.Position), now.HeadingTrueDeg ?? now.TrackTrueDeg ?? 0, searched, SearchTracker.MapSize, progress.Found ? Point(area.Target) : null)
+            : null;
+        return new EfbSection(L.F("Search: {0}", MissionTexts.SearchTarget(_career, area)), rows) { Notes = notes, Sketch = sketch };
     }
 
     // ---------- Load tab ----------
@@ -354,7 +457,7 @@ public sealed class EfbStatusBuilder
     // ---------- Job cache ----------
 
     private sealed record JobInfo(MissionContract Contract, string Callsign, string TypeName, string AircraftText, string? Client,
-        Airport? Destination, HandlingRule? Handling, Domain.Loading.LoadSheet? Sheet);
+        Airport? Destination, HandlingRule? Handling, Domain.Loading.LoadSheet? Sheet, PlanRoute? Route);
 
     private async Task<JobInfo?> JobAsync(Guid? jobId, int eventVersion)
     {
@@ -381,7 +484,7 @@ public sealed class EfbStatusBuilder
             var c = (await _career.GetContractsAsync(ContractStatus.Accepted, ContractStatus.InProgress).ConfigureAwait(false)).FirstOrDefault(x => x.Id == id);
             if (c is null) return null;
             var career = await _career.GetCareerAsync().ConfigureAwait(false);
-            var airports = await _career.GetAirportsAsync([c.EffectiveDestination]).ConfigureAwait(false);
+            var airports = await _career.GetAirportsAsync([c.Origin, c.EffectiveDestination]).ConfigureAwait(false);
             var aircraft = (await _career.GetFleetAsync().ConfigureAwait(false)).FirstOrDefault(a => a.Id == c.AircraftId);
             MissionType? type = null;
             try { type = _career.MissionType(c.MissionTypeId); } catch (CareerException) { }
@@ -393,7 +496,8 @@ public sealed class EfbStatusBuilder
                 try { sheet = _career.BuildLoadSheet(c, _career.Profile(aircraft.ProfileId)); } catch (CareerException) { }
             }
             return new JobInfo(c, CareerService.CallsignOf(career, c), type?.DisplayName ?? c.MissionTypeId, aircraftText,
-                _career.Client(c.ClientId)?.Name, airports.GetValueOrDefault(c.EffectiveDestination), type?.Handling, sheet);
+                _career.Client(c.ClientId)?.Name, airports.GetValueOrDefault(c.EffectiveDestination), type?.Handling, sheet,
+                await LoadRouteAsync(c, type, airports.GetValueOrDefault(c.Origin), airports.GetValueOrDefault(c.EffectiveDestination)).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is CareerException or InvalidOperationException)
         {

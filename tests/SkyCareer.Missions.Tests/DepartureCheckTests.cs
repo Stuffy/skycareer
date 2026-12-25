@@ -75,9 +75,12 @@ public class DepartureCheckTests
     }
 
     [Fact]
-    public void Fuel_more_than_planned_is_yellow_and_below_minimum_is_red()
+    public void Fuel_more_than_planned_is_fine_and_below_minimum_is_red()
     {
-        Assert.Equal(Light.Yellow, Check(Cargo, s => s with { FuelKg = s.FuelKg + 200, TotalWeightKg = s.TotalWeightKg + 200 })[DepartureCheck.Fuel]!.Light);
+        // Extra fuel is the pilot's choice; only the weight limits can stop it.
+        var more = Check(Cargo, s => s with { FuelKg = s.FuelKg + 200, TotalWeightKg = s.TotalWeightKg + 200 })[DepartureCheck.Fuel]!;
+        Assert.Equal(Light.Green, more.Light);
+        Assert.Contains("more than planned", more.Detail);
         Assert.Equal(Light.Red, Check(Cargo, s => s with { FuelKg = 60, TotalWeightKg = s.TotalWeightKg - s.FuelKg + 60 })[DepartureCheck.Fuel]!.Light);
     }
 

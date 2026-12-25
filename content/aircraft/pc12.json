@@ -4,6 +4,7 @@
   "name": "Pilatus PC-12 NGX",
   "icaoType": "PC12",
   "deliveryAirport": "LSZC",
+  "deliveryCentres": ["KBJC", "YPPF"],
   "simMatch": ["PC-12", "PC12"],
   "simBriefAirframe": "PC12",
   "operatingEmptyKg": 2496,

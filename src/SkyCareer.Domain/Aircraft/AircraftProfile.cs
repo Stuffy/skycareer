@@ -34,8 +34,13 @@ public sealed record AircraftProfile
     public IReadOnlyList<string> SimMatch { get; init; } = [];
     /// <summary>Substrings that rule a title out even when <see cref="SimMatch"/> hits (e.g. "P2F" keeps the A330-300 off the freighter).</summary>
     public IReadOnlyList<string> SimExclude { get; init; } = [];
-    /// <summary>Airport (ICAO) new aircraft of this type are delivered from; null = ready at the home base at once.</summary>
+    /// <summary>Airport (ICAO) new aircraft of this type are delivered from (the factory); null = ready at the home base at once.</summary>
     public string? DeliveryAirport { get; init; }
+    /// <summary>
+    /// Further delivery or completion centres of the manufacturer (ICAO). A new aircraft comes from whichever of these and
+    /// <see cref="DeliveryAirport"/> is nearest to the home base.
+    /// </summary>
+    public IReadOnlyList<string> DeliveryCentres { get; init; } = [];
 
     /// <summary>True if the sim's aircraft title contains one of <see cref="SimMatch"/> and none of <see cref="SimExclude"/>.</summary>
     public bool MatchesSimTitle(string? title) =>

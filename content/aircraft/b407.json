@@ -4,6 +4,7 @@
   "name": "Bell 407",
   "icaoType": "B407",
   "deliveryAirport": "CYMX",
+  "deliveryCentres": ["LKPR", "WSSL"],
   "simMatch": ["Bell 407", "B407"],
   "operatingEmptyKg": 1215,
   "maxZeroFuelKg": 2268,

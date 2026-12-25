@@ -1,0 +1,53 @@
+{
+  "id": "sar_land",
+  "name": "Search and rescue",
+  "description": "Find missing people or vehicles inside a search circle and return to base. Landing next to them to pick them up is optional and pays extra; an unsuccessful search pays part of the fee.",
+  "texts": {
+    "de": {
+      "name": "Suche und Rettung",
+      "description": "Vermisste Personen oder Fahrzeuge in einem Suchkreis finden und zur Basis zurückkehren. Eine Landung, um sie aufzunehmen, ist optional und bringt einen Zuschlag; eine erfolglose Suche wird anteilig bezahlt."
+    }
+  },
+  "category": "rescue",
+  "generator": "search",
+  "requirements": {
+    "forbiddenTags": ["jet", "airliner"],
+    "maxMtowKg": 13000
+  },
+  "distance": {
+    "minNm": 10,
+    "maxNm": 80
+  },
+  "search": {
+    "surface": "land",
+    "coastMarginNm": 1.5,
+    "speedKt": 120,
+    "maxSearchHours": 1,
+    "rescueTags": ["helicopter", "stol"],
+    "pay": {
+      "reached": 0.2,
+      "coverage": 0.4,
+      "found": 1,
+      "rescued": 1.3,
+      "foundReputation": 2,
+      "rescuedReputation": 4
+    }
+  },
+  "pay": {
+    "base": 1500,
+    "perNm": 3,
+    "hourlyRateFactor": 1.8
+  },
+  "timing": {
+    "deadlineFactor": 2,
+    "deadlineSlackHours": 3
+  },
+  "scoring": {
+    "landingRateWeight": 0.5,
+    "punctualityWeight": 0.5
+  },
+  "simBrief": "none",
+  "flightRules": "vfr",
+  "offerValidityHours": 6,
+  "weight": 0.7
+}

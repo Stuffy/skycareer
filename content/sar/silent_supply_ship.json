@@ -1,0 +1,22 @@
+{
+  "id": "silent_supply_ship",
+  "name": "Silent supply ship",
+  "briefing": "A supply ship has stopped sending its position and doesn't answer.",
+  "texts": {
+    "de": {
+      "name": "Verstummtes Versorgungsschiff",
+      "briefing": "Ein Versorgungsschiff sendet keine Position mehr und antwortet nicht."
+    }
+  },
+  "surface": "sea",
+  "objects": [
+    {
+      "titles": ["PlatformSupply", "CargoShip01"]
+    }
+  ],
+  "sightingNm": 2.5,
+  "coastMarginNm": 8,
+  "minRadiusNm": 10,
+  "maxRadiusNm": 20,
+  "weight": 0.3
+}

@@ -85,8 +85,9 @@ public class LoadingTests
         Assert.Equal(73 * 175 / 60.0, ifr.Trip.Kg, 3);
         Assert.Equal(30 * 175 / 60.0, ifr.FinalReserve.Kg, 3);
         Assert.True(ifr.Contingency.Kg > 0 && ifr.Alternate.Kg > 0);
-        Assert.Equal(0, vfr.Contingency.Kg);
-        Assert.True(ifr.Block > vfr.Block);
+        // VFR: 10 % contingency and a 45 minute reserve.
+        Assert.Equal(vfr.Trip.Kg * 0.1, vfr.Contingency.Kg, 3);
+        Assert.Equal(45 * 175 / 60.0, vfr.FinalReserve.Kg, 3);
     }
 
     [Fact]

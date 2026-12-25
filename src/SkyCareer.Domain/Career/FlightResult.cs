@@ -34,6 +34,8 @@ public sealed record FlightResult
     public LandingConditions? LandingConditions { get; init; }
     /// <summary>Waypoints of a round trip that were not passed (names); null when the job has none or they weren't tracked.</summary>
     public IReadOnlyList<string>? MissedWaypoints { get; init; }
+    /// <summary>Result of a search-and-rescue flight; null when the job has no search or it wasn't tracked.</summary>
+    public World.SearchProgress? Search { get; init; }
     public int OverspeedSeconds { get; init; }
     public int StallWarningSeconds { get; init; }
     public GeoPosition FinalPosition { get; init; }

@@ -1,0 +1,117 @@
+@* Second step of buying, leasing or renting an aircraft: the hub it goes to and, when it stands elsewhere, whether it is
+   delivered or picked up. Returns a DeliveryChoice or cancels. *@
+@inject CareerService Career
+<MudDialog>
+    <DialogContent>
+        @if (Hubs.Count > 1)
+        {
+            <MudSelect T="string" Value="_hub" ValueChanged="SelectHub" Label="@T("Goes to hub")" Variant="Variant.Outlined" Disabled="_loading" Class="mb-3">
+                @foreach (var h in Hubs)
+                {
+                    <MudSelectItem Value="@h.Hub.Ident">@(h.Hub.IsMain ? F("{0} {1} (main hub)", h.Hub.Ident, h.Airport.Name) : $"{h.Hub.Ident} {h.Airport.Name}")</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">@_error</MudAlert>
+        }
+        else if (_quote is { Needed: true, From: { } from, Delivery: { } delivery } q)
+        {
+            <MudText Typo="Typo.body2" Class="mb-2">
+                @F("{0} stands at {1} {2}, {3:N0} nm from {4}.", Profile.Name, from.Ident, from.Name, delivery.DistanceNm, q.Hub.Ident)
+            </MudText>
+            <MudSimpleTable Dense="true">
+                <tbody>
+                    <tr><td>@T("Have it delivered")</td><td>@F("{0}, ready in {1:N1} h", Eur(delivery.Total), delivery.BlockHours)</td></tr>
+                    <tr><td>@T("Pick it up")</td><td>@F("fly the delivery yourself ({0})", Legs(q))</td></tr>
+                    @StationFeeRow
+                </tbody>
+            </MudSimpleTable>
+        }
+        else if (_quote is not null || !Delivery)
+        {
+            <MudText Typo="Typo.body2" Class="mb-2">@F("{0} is ready at {1} at once.", Profile.Name, _hub)</MudText>
+            @if (Delivery)
+            {
+                <MudSimpleTable Dense="true"><tbody>@StationFeeRow</tbody></MudSimpleTable>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">@T("Cancel")</MudButton>
+        @if (_quote is { Needed: true })
+        {
+            <MudButton Variant="Variant.Outlined" Disabled="_loading" OnClick="() => Close(DeliveryMode.PickUp)">@T("Pick it up")</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_loading" OnClick="() => Close(DeliveryMode.Delivered)">@T("Have it delivered")</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_loading || _error is not null)" OnClick="() => Close(DeliveryMode.Delivered)">@T("Confirm")</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    /// <summary>The chosen hub and how the aircraft gets there.</summary>
+    public sealed record DeliveryChoice(string HubIdent, DeliveryMode Mode);
+
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public AircraftProfile Profile { get; set; } = default!;
+    /// <summary>The career's hubs, main hub first.</summary>
+    [Parameter] public IReadOnlyList<HubOverview> Hubs { get; set; } = [];
+    /// <summary>A used aircraft's seller; null = the manufacturer's nearest delivery centre.</summary>
+    [Parameter] public string? From { get; set; }
+    /// <summary>False for rentals: the lessor provides them at the hub, without delivery or station fee.</summary>
+    [Parameter] public bool Delivery { get; set; } = true;
+    /// <summary>The main hub's quote.</summary>
+    [Parameter] public DeliveryQuote? MainQuote { get; set; }
+
+    private string _hub = "";
+    private DeliveryQuote? _quote;
+    private bool _loading;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _hub = Hubs[0].Hub.Ident;
+        _quote = MainQuote;
+    }
+
+    private async Task SelectHub(string ident)
+    {
+        _hub = ident;
+        if (!Delivery) return;
+        // The delivery centre, price and fuel stops depend on the hub; buttons wait for the new quote.
+        _loading = true;
+        _error = null;
+        try { _quote = await Career.QuoteDeliveryAsync(Profile.Id, From, ident); }
+        catch (CareerException ex) { (_quote, _error) = (null, ex.Message); }
+        finally { _loading = false; }
+    }
+
+    private RenderFragment StationFeeRow =>
+        @<tr><td>@T("Station fee/BH")</td><td>@Eur(HubEconomics.StationFeePerBlockHour(Hubs.First(h => h.Hub.Ident == _hub).Airport.Size, Profile))</td></tr>;
+
+    private static string Legs(DeliveryQuote q) => q.Stops.Count == 0 ? T("one leg")
+        : F("{0} legs via {1}", q.Stops.Count + 1, string.Join(", ", q.Stops.Select(s => s.Ident)));
+
+    private void Close(DeliveryMode mode) => Dialog.Close(DialogResult.Ok(new DeliveryChoice(_hub, mode)));
+
+    /// <summary>Asks for the hub and the delivery; null when cancelled. Doesn't ask when there is nothing to choose.</summary>
+    public static async Task<DeliveryChoice?> AskAsync(IDialogService dialogs, CareerService career, AircraftProfile profile, string? from, bool delivery)
+    {
+        var hubs = await career.GetHubsAsync();
+        var quote = delivery ? await career.QuoteDeliveryAsync(profile.Id, from) : null;
+        if (hubs.Count == 0 || hubs.Count == 1 && quote is not { Needed: true })
+            return new DeliveryChoice((await career.GetCareerAsync()).HomeBase, DeliveryMode.Delivered);
+        var parameters = new DialogParameters<DeliveryDialog>
+        {
+            { d => d.Profile, profile }, { d => d.Hubs, hubs }, { d => d.From, from }, { d => d.Delivery, delivery }, { d => d.MainQuote, quote }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        var reference = await dialogs.ShowAsync<DeliveryDialog>(delivery ? L.T("Delivery") : L.T("Choose a hub"), parameters, options);
+        return await reference.Result is { Canceled: false, Data: DeliveryChoice choice } ? choice : null;
+    }
+}

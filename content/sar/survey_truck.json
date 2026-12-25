@@ -1,0 +1,38 @@
+{
+  "id": "survey_truck",
+  "name": "Missing survey truck",
+  "briefing": "A survey crew with a truck has missed its radio check for hours.",
+  "texts": {
+    "de": {
+      "name": "Vermisster Vermessungstrupp",
+      "briefing": "Ein Vermessungstrupp mit LKW meldet sich seit Stunden nicht mehr über Funk."
+    }
+  },
+  "surface": "land",
+  "objects": [
+    {
+      "titles": ["ASO_TruckUtility01", "Car Bush Utility", "Microsoft_Truck_EUR_Utility_Vintage_Red"]
+    },
+    {
+      "titles": [
+        "Tarmac_Male_Summer_Caucasian",
+        "Tarmac_Male_Summer_African",
+        "Tarmac_Male_Summer_Asian",
+        "Tarmac_Male_Summer_Hispanic",
+        "Tarmac_Female_Summer_Caucasian",
+        "Tarmac_Female_Summer_African",
+        "Tarmac_Female_Summer_Asian",
+        "Tarmac_Female_Summer_Hispanic",
+        "Marshaller_Male_Summer_Caucasian",
+        "Marshaller_Female_Summer_Caucasian"
+      ],
+      "perPerson": true,
+      "distanceM": 15
+    }
+  ],
+  "people": { "min": 2, "max": 3 },
+  "sightingNm": 0.8,
+  "minRadiusNm": 4,
+  "maxRadiusNm": 6,
+  "weight": 1
+}

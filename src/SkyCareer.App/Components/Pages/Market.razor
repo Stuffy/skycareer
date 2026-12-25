@@ -79,7 +79,7 @@
     <MudPaper Class="@(collapsed ? "pa-3 mb-4" : "pa-4 mb-4")" Elevation="3">
         <MudStack Row="true" AlignItems="AlignItems.Center">
             <MudText Typo="Typo.h6">
-                @type.DisplayName: @c.Origin → @(c.RevisedDestination is { } revised ? $"{revised} ({F("instead of {0}", c.Destination)})" : c.Destination)
+                @type.DisplayName: @(c.IsSearch || c.IsTour ? RouteText(c, []) : $"{c.Origin} → {(c.RevisedDestination is { } revised ? $"{revised} ({F("instead of {0}", c.Destination)})" : c.Destination)}")
                 <span style="opacity:.7">· @Callsign(c)</span>
             </MudText>
             <MudChip T="string" Size="Size.Small" Color="@(c.Status == ContractStatus.InProgress ? Color.Warning : tracking ? Color.Success : Color.Info)">@StatusText(c, tracking)</MudChip>
@@ -123,7 +123,7 @@
             @aircraft?.Registration (@profile?.Name) · @c.DistanceNm.ToString("N0") nm · @F("Deadline {0:dd.MM. HH:mm} UTC", c.Deadline)
             · @PaxText(c) @(c.CargoKg > 0 ? F("· Cargo {0:N0} kg ({1})", c.CargoKg, c.CargoKind) : "")
         </MudText>
-        @if (_airports.TryGetValue(c.Origin, out var navFrom) && _airports.TryGetValue(c.EffectiveDestination, out var navTo))
+        @if (!c.IsSearch && _airports.TryGetValue(c.Origin, out var navFrom) && _airports.TryGetValue(c.EffectiveDestination, out var navTo))
         {
             <NavInfo From="navFrom.Position" Destination="navTo" SpeedKt="@(profile?.CruiseKtas ?? 0)" MagVar="LiveMagVar" Class="mb-2" />
         }
@@ -134,6 +134,10 @@
                 <b>@T("Waypoints:")</b> @string.Join(" → ", c.WaypointList.Select(w => w.Name).Prepend(c.Origin).Append(c.Destination))
                 @(TourBand(c.WaypointList) is { } band ? $" · {band}" : "")
             </MudText>
+        }
+        @if (c.SearchArea is { } searchArea && _airports.TryGetValue(c.Origin, out var searchFrom))
+        {
+            <SearchInfo Area="searchArea" From="searchFrom.Position" SpeedKt="@(profile?.CruiseKtas ?? 0)" MagVar="LiveMagVar" Class="mb-2" />
         }
         @if (Career.StoryStepOf(c) is { } story && Career.StoryChainOf(c) is { } storyChain)
         {
@@ -350,7 +354,7 @@
 @if (_fleet.Count > 0)
 {
     <MudPaper Class="pa-2 mb-4">
-        <MissionMap @ref="_map" Fleet="_fleetPoints" Routes="_routes" Live="_live" Events="_eventPoints" OnRouteSelected="SelectOffer"
+        <MissionMap @ref="_map" Fleet="_fleetPoints" Routes="_routes" Live="_live" Events="_eventPoints" Search="_search" Focus="_mapFocus" OnRouteSelected="SelectOffer"
                     OnShow="ShowOffer" OnAccept="AcceptFromMap" />
         <MudStack Row="true" Spacing="3" Class="mt-2 px-2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
             @foreach (var (category, color) in CategoryColors)
@@ -524,6 +528,8 @@
     private MissionMap? _map;
     private Dictionary<string, SkyCareer.Domain.World.Airport> _airports = [];
     private List<MissionMap.FleetPoint> _fleetPoints = [];
+    /// <summary>The filter's aircraft; the map centres on it.</summary>
+    private MissionMap.FocusPoint? _mapFocus;
     private List<MissionMap.Route> _routes = [];
     private List<MissionMap.EventRegion> _eventPoints = [];
 
@@ -540,6 +546,7 @@
                 CostModel.FuelPricePerKg(_economy, profile.FuelType, to, _gameTime), to.Ident)
             : null;
     private (double Lat, double Lon, string Label)? _live;
+    private MissionMap.SearchOverlay? _search;
     private DateTime _lastLiveUpdate, _gameTime;
     private Guid? _selected;
     private bool _airportDataOutdated;
@@ -616,15 +623,16 @@
         var originAnchor = from.KnownToSim ? null : await Career.NearestSimAirportAsync(from.Position) ?? (to.KnownToSim ? to : null);
         var destinationAnchor = to.KnownToSim ? null : await Career.NearestSimAirportAsync(to.Position) ?? (from.KnownToSim ? from : null);
         var plan = PlnExporter.Build(from, to, rules, title: $"{type.DisplayName} {c.Origin}-{c.Destination}",
-            originAnchor: originAnchor, destinationAnchor: destinationAnchor, via: c.WaypointList);
+            originAnchor: originAnchor, destinationAnchor: destinationAnchor,
+            via: c.SearchArea is { } area ? [new SkyCareer.Domain.World.TourWaypoint("SEARCH", area.Center)] : c.WaypointList);
         var path = await PlnExporter.SaveAsync(plan, PlnExporter.DefaultDirectory, $"{c.Origin}-{c.Destination}");
         Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
         if (destinationAnchor is not null)
             Snackbar.Add(F("{0} is not in the MSFS database: the plan leads to user waypoint {1} and ends at {2}. Land at {1}, the leg to {2} is only there so MSFS loads the plan.",
-                to.Ident, PlnExporter.WaypointId(to), destinationAnchor.Ident), Severity.Info);
+                to.Ident, PlnExporter.WaypointId(to.Position), destinationAnchor.Ident), Severity.Info);
         if (originAnchor is not null)
             Snackbar.Add(F("{0} is not in the MSFS database: the plan starts at {2} and continues from user waypoint {1}.",
-                from.Ident, PlnExporter.WaypointId(from), originAnchor.Ident), Severity.Info);
+                from.Ident, PlnExporter.WaypointId(from.Position), originAnchor.Ident), Severity.Info);
         if (!from.KnownToSim && originAnchor is null || !to.KnownToSim && destinationAnchor is null)
             Snackbar.Add(T("No airport known to MSFS nearby – MSFS may not load this plan; navigate by course and distance."), Severity.Warning);
         Snackbar.Add(rules == PlanRules.Ifr
@@ -654,6 +662,7 @@
         if (moveLive)
         {
             _lastLiveUpdate = DateTime.UtcNow;
+            _search = MissionMap.SearchOverlay.From(Monitor, Career);
             _live = Monitor.Latest is { } t && Monitor.Connection == ConnectionState.Connected && (t.Latitude != 0 || t.Longitude != 0)
                 ? (t.Latitude, t.Longitude, $"{t.AircraftTitle} · {t.AltitudeFt:N0} ft · {t.GroundSpeedKt:N0} kt")
                 : null;
@@ -755,10 +764,10 @@
     /// <summary>Magnetic variation at the aircraft while connected; job courses are shown magnetic with it, else true.</summary>
     private double? LiveMagVar => Monitor.Connection == ConnectionState.Connected ? Monitor.Latest?.MagVar : null;
 
-    /// <summary>Initial course of a job ("045°T"/"047°M") for dead reckoning.</summary>
+    /// <summary>Initial course of a job ("045°T"/"047°M") for dead reckoning; for a search the course to its circle.</summary>
     private string? CourseOf(MissionContract c) =>
         _airports.TryGetValue(c.Origin, out var from) && _airports.TryGetValue(c.Destination, out var to)
-            ? SkyCareer.Domain.World.Navigation.DirectTo(from.Position, to.Position, 0, LiveMagVar).CourseText
+            ? SkyCareer.Domain.World.Navigation.DirectTo(from.Position, c.SearchArea?.Center ?? to.Position, 0, LiveMagVar).CourseText
             : null;
 
     /// <summary>A job leg whose origin or destination MSFS (and so SimBrief) doesn't know, e.g. a strip like "BR-2197".</summary>
@@ -812,6 +821,9 @@
                 $"{g.Key}: {string.Join(", ", g.Select(f => f.Registration))}", g.Any(f => f.IsAvailable(_gameTime))))
             .ToList();
 
+        _mapFocus = _fleet.FirstOrDefault(f => f.Id == Filter.AircraftId) is { } chosen && _airports.TryGetValue(chosen.Location, out var parked)
+            ? new MissionMap.FocusPoint(chosen.Id, parked.Position.Latitude, parked.Position.Longitude) : null;
+
         _eventPoints = _demand.Where(d => d.Event.Region is not null)
             .Select(d => new MissionMap.EventRegion(d.Event.Region!.South, d.Event.Region.West, d.Event.Region.North, d.Event.Region.East,
                 $"{d.Event.Text} +{d.Event.PayFactor - 1:P0}")).ToList();
@@ -824,26 +836,37 @@
             .ToList();
     }
 
+    private string SearchText(SkyCareer.Domain.World.SearchArea area) =>
+        F("{0}: search circle of {1:0.#} nm radius", MissionTexts.SearchTarget(Career, area), area.RadiusNm);
+
     private MissionMap.Route? ToRoute(MissionContract c, bool accepted, Guid? offerId = null)
     {
         if (!_airports.TryGetValue(c.Origin, out var from) || !_airports.TryGetValue(c.Destination, out var to)) return null;
         var type = Career.MissionType(c.MissionTypeId);
-        string label = $"{type.DisplayName}: {c.Origin} → {c.Destination} · {c.DistanceNm:N0} nm · {Eur(c.Payout)}{(c.PackageId is null ? "" : c.Kind == PackageKind.Return ? T(" (round trip)") : F(" (leg {0}/{1})", c.PackageLeg, c.LegCount))}{(accepted ? T(" (accepted)") : "")}";
+        string label = $"{type.DisplayName}: {RouteText(c, [])} · {c.DistanceNm:N0} nm · {Eur(c.Payout)}{(c.PackageId is null ? "" : c.Kind == PackageKind.Return ? T(" (round trip)") : F(" (leg {0}/{1})", c.PackageLeg, c.LegCount))}{(accepted ? T(" (accepted)") : "")}";
         string registration = _fleet.FirstOrDefault(f => f.Id == c.AircraftId) is { } plane
             ? $"{plane.Registration} ({Career.ProfileName(plane.ProfileId)})" : "";
         var details = new List<string>
         {
-            $"{registration} · {c.Origin} → {c.Destination} · {c.DistanceNm:N0} nm",
+            $"{registration} · {RouteText(c, [])} · {c.DistanceNm:N0} nm",
             $"{PaxText(c)}{(c.CargoKg > 0 ? F(" · Cargo {0:N0} kg {1}", c.CargoKg, c.CargoKind) : "")} · {F("Block fuel {0:N0} kg", c.PlannedBlockFuelKg)}",
             $"{F("Deadline {0:dd.MM. HH:mm}", c.Deadline)}{(accepted ? "" : F(" · valid until {0:dd.MM. HH:mm}", c.ExpiresAt))}"
         };
+        if (c.SearchArea is { } searched) details.Insert(1, SearchText(searched));
         var id = offerId ?? c.Id;
         double[][]? path = c.IsTour
             ? [[from.Position.Latitude, from.Position.Longitude], .. c.WaypointList.Select(w => new[] { w.Position.Latitude, w.Position.Longitude }), [to.Position.Latitude, to.Position.Longitude]]
+            : c.SearchArea is { } area
+            ? [[from.Position.Latitude, from.Position.Longitude], [area.Center.Latitude, area.Center.Longitude], [to.Position.Latitude, to.Position.Longitude]]
             : null;
         return new MissionMap.Route(id, [from.Position.Latitude, from.Position.Longitude], [to.Position.Latitude, to.Position.Longitude],
             label, ColorFor(type), accepted, id == _selected, to.Ident,
-            MissionTexts.City(to) is { Length: > 0 } city ? $"{to.Name} ({city})" : to.Name, type.DisplayName, details, Eur(c.Payout)) { Path = path };
+            MissionTexts.City(to) is { Length: > 0 } city ? $"{to.Name} ({city})" : to.Name, type.DisplayName, details, Eur(c.Payout))
+        {
+            Path = path,
+            Circle = c.SearchArea is { } circle
+                ? new MissionMap.SearchCircle(circle.Center.Latitude, circle.Center.Longitude, circle.RadiusNm, SearchText(circle)) : null
+        };
     }
 
     /// <summary>Return legs opened by the user; a waiting return leg is shown collapsed.</summary>
@@ -871,7 +894,8 @@
         : leg == 1 ? T("Outbound 1/2") : T("Return flight 2/2");
 
     /// <summary>"EDDF → EDFE → EDGZ → EDDF" for a package, "EDDF → EDDM" for a single job.</summary>
-    private static string RouteText(MissionContract first, IReadOnlyList<MissionContract> later) =>
+    private string RouteText(MissionContract first, IReadOnlyList<MissionContract> later) =>
+        first.SearchArea is { } area ? $"{first.Origin} ↻ {MissionTexts.SearchTarget(Career, area)}" :
         first.IsTour ? $"{first.Origin} ↻ {string.Join(", ", first.WaypointList.Select(w => w.Name))}"
         : later.Count == 0 || first.Kind == PackageKind.Return ? $"{first.Origin} → {first.Destination}"
             : string.Join(" → ", later.Select(l => l.Destination).Prepend(first.Destination).Prepend(first.Origin));
@@ -971,7 +995,7 @@
 
     private static readonly (string Category, string Color)[] CategoryColors =
     [
-        ("airline", "#4f8ef7"), ("charter", "#c48af0"), ("cargo", "#f2a33a"), ("medical", "#e5534b"), ("bush", "#57ab5a")
+        ("airline", "#4f8ef7"), ("charter", "#c48af0"), ("cargo", "#f2a33a"), ("medical", "#e5534b"), ("bush", "#57ab5a"), ("rescue", "#26c6da")
     ];
 
     private static string ColorFor(MissionType t) =>
@@ -990,7 +1014,7 @@
                     ? T("No matching jobs found – relax the filters (e.g. distance or runway length).")
                     : F("{0} new jobs", r.Created) + ".",
                 r.Created == 0 ? Severity.Warning : Severity.Success);
-            if (_map is not null) await _map.FitAsync();
+            if (_map is not null) await _map.ResetViewAsync();
         }
         finally
         {

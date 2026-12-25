@@ -4,6 +4,7 @@
   "name": "Cessna Citation CJ4",
   "icaoType": "C25C",
   "deliveryAirport": "KICT",
+  "deliveryCentres": ["EDDL", "WSSL"],
   "simMatch": ["CJ4", "C25C"],
   "simBriefAirframe": "C25C",
   "operatingEmptyKg": 4578,

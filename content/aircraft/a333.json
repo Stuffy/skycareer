@@ -4,6 +4,7 @@
   "name": "Airbus A330-300",
   "icaoType": "A333",
   "deliveryAirport": "LFBO",
+  "deliveryCentres": ["ZBTJ"],
   "simMatch": ["A330-300", "A333"],
   "simExclude": ["P2F"],
   "simBriefAirframe": "A333",

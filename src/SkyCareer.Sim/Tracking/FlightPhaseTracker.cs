@@ -35,6 +35,11 @@ public sealed class FlightPhaseTracker
         public double ClimbDescentVsFpm { get; init; } = 500;
         public double ApproachAglFt { get; init; } = 2500;
         public TimeSpan LiftoffConfirm { get; init; } = TimeSpan.FromSeconds(3);
+        /// <summary>
+        /// Without a takeoff roll (helicopters, very short takeoffs) the aircraft has departed once it is this far above the
+        /// spot it left, or faster than <see cref="TakeoffRollSpeedKt"/>. Lower and slower is a hover taxi or hover check.
+        /// </summary>
+        public double DepartureHeightFt { get; init; } = 50;
         public TimeSpan LevelConfirm { get; init; } = TimeSpan.FromSeconds(60);
         public TimeSpan VerticalConfirm { get; init; } = TimeSpan.FromSeconds(30);
         public TimeSpan ParkedConfirm { get; init; } = TimeSpan.FromSeconds(5);
@@ -51,6 +56,11 @@ public sealed class FlightPhaseTracker
     private DateTimeOffset? _touchdownAt;
     private TouchdownReport? _pendingTouchdown;
     private bool _airborneDuringRollout;
+    /// <summary>The last sample on the ground before the aircraft left it; null on the ground or when it didn't lift off by itself.</summary>
+    private Telemetry? _liftoff;
+
+    /// <summary>Between two samples a lift-off moves the aircraft less than this; more is a reloaded flight or a reposition.</summary>
+    private const double LiftoffMaxNm = 0.5, LiftoffMaxFt = 300;
 
     public FlightPhaseTracker(Options? options = null) => _opt = options ?? new Options();
 
@@ -61,6 +71,12 @@ public sealed class FlightPhaseTracker
     public DateTimeOffset? BlockOn { get; private set; }
     public IReadOnlyList<TouchdownReport> Touchdowns => _touchdowns;
     private readonly List<TouchdownReport> _touchdowns = [];
+
+    /// <summary>
+    /// Whether parking at a position ends the flight; null = anywhere. A job with a stop in the field (e.g. picking somebody
+    /// up) shuts down there without having arrived.
+    /// </summary>
+    public Func<Domain.GeoPosition, bool>? EndsFlightAt { get; set; }
 
     public event EventHandler<PhaseChange>? PhaseChanged;
     public event EventHandler<TouchdownReport>? TouchedDown;
@@ -76,7 +92,8 @@ public sealed class FlightPhaseTracker
         if (current.OnGround)
         {
             LandingTime ??= current.Timestamp;
-            bool parked = !current.AnyEngineRunning && current.ParkingBrake && current.GroundSpeedKt < _opt.TaxiSpeedKt;
+            bool parked = !current.AnyEngineRunning && current.ParkingBrake && current.GroundSpeedKt < _opt.TaxiSpeedKt
+                          && EndsFlightAt?.Invoke(current.Position) != false;
             if (parked) BlockOn ??= current.Timestamp;
             Phase = parked ? FlightPhase.Arrived : FlightPhase.TaxiIn;
         }
@@ -141,6 +158,7 @@ public sealed class FlightPhaseTracker
         }
 
         UpdatePendingTouchdown(t);
+        FollowLiftoff(t);
 
         switch (Phase)
         {
@@ -150,11 +168,13 @@ public sealed class FlightPhaseTracker
                     BlockOff = t.Timestamp;
                     SetPhase(FlightPhase.TaxiOut, t);
                 }
+                else if (_liftoff is not null && Departed(t)) TakeOffVertically(t);
                 break;
 
             case FlightPhase.TaxiOut:
                 if (t.OnGround && t.GroundSpeedKt > _opt.TakeoffRollSpeedKt)
                     SetPhase(FlightPhase.TakeoffRoll, t);
+                else if (_liftoff is not null && Departed(t)) TakeOffVertically(t);
                 break;
 
             case FlightPhase.TakeoffRoll:
@@ -203,12 +223,12 @@ public sealed class FlightPhaseTracker
                 break;
 
             case FlightPhase.TaxiIn:
-                if (!t.OnGround && Held("taxiin-airborne", true, _opt.LiftoffConfirm, t))
+                if (Departed(t))
                 {
                     SetPhase(FlightPhase.Climb, t);
                     break;
                 }
-                bool stopped = t.OnGround && t.GroundSpeedKt < 1 && !t.AnyEngineRunning;
+                bool stopped = t.OnGround && t.GroundSpeedKt < 1 && !t.AnyEngineRunning && EndsFlightAt?.Invoke(t.Position) != false;
                 // Evaluate both so each hold timer stays current.
                 bool withBrake = Held("parked", stopped && t.ParkingBrake, _opt.ParkedConfirm, t);
                 bool withoutBrake = Held("parked-nobrake", stopped, _opt.ParkedWithoutBrakeConfirm, t);
@@ -221,6 +241,28 @@ public sealed class FlightPhaseTracker
         }
 
         _last = t;
+    }
+
+    private void FollowLiftoff(Telemetry t)
+    {
+        if (t.OnGround || t.Slew) _liftoff = null;
+        else if (_last is { OnGround: true } ground && ground.Position.DistanceNmTo(t.Position) < LiftoffMaxNm
+                 && Math.Abs(t.AltitudeFt - ground.AltitudeFt) < LiftoffMaxFt)
+            _liftoff = ground;
+    }
+
+    /// <summary>Airborne and clearly under way, not just hovering; height counts from the spot left, so rooftop pads work too.</summary>
+    private bool Departed(Telemetry t)
+    {
+        double height = _liftoff is { } from ? t.AltitudeFt - from.AltitudeFt : t.AltitudeAglFt;
+        return Held("departed", !t.OnGround && (t.GroundSpeedKt > _opt.TakeoffRollSpeedKt || height >= _opt.DepartureHeightFt), _opt.LiftoffConfirm, t);
+    }
+
+    private void TakeOffVertically(Telemetry t)
+    {
+        BlockOff ??= _liftoff!.Timestamp;
+        TakeoffTime ??= _liftoff!.Timestamp;
+        SetPhase(FlightPhase.Climb, t);
     }
 
     private void UpdateAirbornePhase(Telemetry t)

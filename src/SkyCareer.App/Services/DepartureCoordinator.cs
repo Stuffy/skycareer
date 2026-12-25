@@ -15,7 +15,7 @@ public sealed class DepartureCoordinator : IDisposable
     private readonly FlightMonitorService _monitor;
     private readonly CareerService _career;
     private readonly GsxCoordinator _gsx;
-    private readonly SemaphoreSlim _running = new(1, 1);
+    private readonly SemaphoreSlim _running = new(1, 1), _sceneRunning = new(1, 1);
     private DateTime _lastTick;
 
     public DepartureCoordinator(FlightMonitorService monitor, CareerService career, GsxCoordinator gsx, AppSettings settings)
@@ -29,6 +29,9 @@ public sealed class DepartureCoordinator : IDisposable
         };
         // An event asks for a decision while the pilot looks at the sim: make a sound.
         Automation.EventRaised += _ => System.Media.SystemSounds.Exclamation.Play();
+        // So does the target of a search coming into sight, which the pilot may have flown past already.
+        Automation.SearchAdvanced += (_, _) => System.Media.SystemSounds.Asterisk.Play();
+        SearchScene = new SearchSceneService(career, monitor);
         Automation.Armed += OnArmed;
         Automation.Resumed += OnResumed;
         Automation.Changed += () => Changed?.Invoke();
@@ -37,6 +40,8 @@ public sealed class DepartureCoordinator : IDisposable
     }
 
     public FlightAutomation Automation { get; }
+    /// <summary>Shows the target of a search in the sim.</summary>
+    public SearchSceneService SearchScene { get; }
     public event Action? Changed;
 
     private void OnMonitorChanged()
@@ -56,12 +61,24 @@ public sealed class DepartureCoordinator : IDisposable
 
     private void Kick()
     {
+        KickScene();
         if (!_running.Wait(0)) return;
         _lastTick = DateTime.UtcNow;
         _ = Task.Run(async () =>
         {
             try { await Automation.TickAsync().ConfigureAwait(false); }
             finally { _running.Release(); }
+        });
+    }
+
+    /// <summary>On its own: finding a place for a search target takes a while and must not hold up the automation.</summary>
+    private void KickScene()
+    {
+        if (!_sceneRunning.Wait(0)) return;
+        _ = Task.Run(async () =>
+        {
+            try { await SearchScene.TickAsync().ConfigureAwait(false); }
+            finally { _sceneRunning.Release(); }
         });
     }
 

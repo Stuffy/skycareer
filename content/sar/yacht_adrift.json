@@ -1,0 +1,22 @@
+{
+  "id": "yacht_adrift",
+  "name": "Yacht adrift",
+  "briefing": "A yacht sent a distress call that broke off before it gave a position.",
+  "texts": {
+    "de": {
+      "name": "Treibende Yacht",
+      "briefing": "Eine Yacht hat einen Notruf abgesetzt, der vor der Positionsangabe abbrach."
+    }
+  },
+  "surface": "sea",
+  "objects": [
+    {
+      "titles": ["Yacht01", "Yacht02", "Yacht03"]
+    }
+  ],
+  "people": { "min": 2, "max": 6 },
+  "sightingNm": 1.25,
+  "minRadiusNm": 6,
+  "maxRadiusNm": 10,
+  "weight": 1.2
+}

@@ -15,7 +15,8 @@ public sealed record FuelPlan(Mass Taxi, Mass Trip, Mass Contingency, Mass Alter
 /// <summary>
 /// Simple EASA-style fuel planning for flights without a SimBrief OFP:
 /// IFR = trip + 5 % contingency + alternate + 30 min (turbine) / 45 min (piston) final reserve;
-/// VFR = trip + 30 min reserve (45 min at night).
+/// VFR = trip + 10 % contingency (at least 5 min) + 45 min reserve (60 min at night), above the legal minimum
+/// (30/45 min) since VFR jobs fly low and off the direct line.
 /// </summary>
 public static class FuelPlanner
 {
@@ -35,8 +36,9 @@ public static class FuelPlanner
 
         if (rules == FlightRules.Vfr)
         {
-            var reserve = Mass.FromKg((night ? 45 : 30) * burnPerMin);
-            return new FuelPlan(taxi, trip, Mass.Zero, Mass.Zero, reserve, extra);
+            var vfrContingency = Mass.FromKg(Math.Max(trip.Kg * 0.10, 5 * burnPerMin));
+            var reserve = Mass.FromKg((night ? 60 : 45) * burnPerMin);
+            return new FuelPlan(taxi, trip, vfrContingency, Mass.Zero, reserve, extra);
         }
 
         var contingency = Mass.FromKg(Math.Max(trip.Kg * 0.05, 5 * burnPerMin));

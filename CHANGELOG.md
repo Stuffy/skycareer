@@ -2,6 +2,52 @@
 
 All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Route from the EFB app:** "Route to EFB" and "Route to avionics" hand a job's direct route, including the search
+  centre or sightseeing waypoints, to MSFS without a flight plan file.
+- **Search and rescue:** two new mission types for helicopters and propeller aircraft. Fly to a search circle, find
+  missing hikers, vehicles, boats or ships hidden somewhere inside it and return to base. Live flight shows how much
+  of the circle you have searched and tells you when the target comes into sight. Picking the people up is optional:
+  land next to them for a minute, or hover above them with a hoist (H145). A rescue pays 130 % and a find 100 % of the
+  job's pay; an unsuccessful search still pays 20–60 %, depending on how much you searched. The vehicle, boat or
+  people you are looking for really are there in MSFS; they appear when you get near. The map on the jobs page and on
+  Live flight shows the search circle and what you have searched, and so does the EFB app in the cockpit.
+- **Network map on the hubs page:** choose new hubs and route destinations on a map instead of typing ICAO codes.
+  Click an airport to see what a hub there costs, or click one of your hubs and then a destination to check a route
+  from it; destinations your fleet can already fly are green. Your hubs and routes are drawn on the map too. Zoom in
+  to see medium airports and small airfields.
+- **Search on the fleet page:** your aircraft, the aircraft market and the used aircraft can each be searched by
+  registration, type, location, tags or missions.
+- **Choose the hub when getting an aircraft:** buying, financing, leasing and renting now ask which of your hubs the
+  aircraft goes to. It is delivered there (or you fly it there yourself) and based there; price, delivery time and fuel
+  stops are shown for the chosen hub.
+- **Closing hubs:** every hub now has a clearly labelled "Close hub" button instead of a small cross. The main hub can be
+  closed too: choose which hub takes over. Only your last hub has to stay.
+- **Jobs map follows the aircraft filter:** choosing an aircraft in the job search centres the map on it with a regional
+  view; without one the map shows everything as before, and so does "Fit view".
+
+### Fixed
+- **More fuel planned:** VFR jobs now plan 10 % contingency and a 45 minute reserve (60 at night) on top of the trip.
+  Searches also plan for the search pattern flown slower than cruise and for 15 minutes on scene, and only offer
+  circles whose fuel fits the tanks.
+- **Extra fuel is fine:** taking more fuel than planned no longer turns the departure light yellow; only the weight
+  limits can stop it.
+- **No GSX wait for light aircraft:** below 5.7 t and in helicopters the settlement no longer waits up to 20 minutes for
+  a GSX deboarding that nobody starts; a deboarding you started is still waited for.
+- **Waypoints in exported flight plans:** user waypoints (search centre, sightseeing points, unknown strips) are
+  written the way the MSFS 2024 EFB saves its own plans.
+- **Search targets at sea:** small motorboats and yachts are searched for more often, trawlers and supply ships less
+  often and no longer right off the coast.
+- **Deliveries from nearby:** new aircraft come from the manufacturer's delivery or completion centre nearest to your
+  home base, no longer always from the factory: Cessnas and Beechcrafts also from Düsseldorf and Singapore, Pilatus
+  from Colorado and Adelaide, Airbus helicopters from Mississippi and Brisbane, Airbus airliners from Mobile and
+  Tianjin, the 737 MAX from Zhoushan and more. Used aircraft are now offered within 750 nm of the home base
+  (before 1,500 nm), so this week's listings change once.
+- **Helicopters can fly jobs:** a vertical takeoff is now recognised as the start of the flight; before, jobs only
+  started after a takeoff roll above 30 kt. Hover checks and hover taxiing (below 50 ft and 30 kt) don't start the job.
+
 ## 0.9.0 – 2026-12-05
 
 ### Added

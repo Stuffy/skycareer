@@ -7,7 +7,8 @@ namespace SkyCareer.App.Services.Efb;
 
 /// <summary>
 /// Local HTTP server for the EFB app in the sim (efb/package): serves the page from efb/web under <c>/efb/</c>,
-/// the status snapshot under <c>/api/status</c> and the two actions (<c>/api/event</c>, <c>/api/settle</c>).
+/// the status snapshot under <c>/api/status</c>, the actions (<c>/api/event</c>, <c>/api/settle</c>) and the job's route
+/// for the shell (<c>/api/route</c>, answered with <c>/api/route-result</c>).
 /// Bound to 127.0.0.1 only (and localhost for browser tests), which http.sys allows without admin rights.
 /// POST bodies arrive as text/plain, so the EFB's fetch needs no CORS preflight.
 /// </summary>
@@ -114,6 +115,26 @@ public sealed class EfbServer : IAsyncDisposable
                 case ("GET", "/api/status"):
                     await WriteJsonAsync(response, await _status.BuildAsync().ConfigureAwait(false)).ConfigureAwait(false);
                     break;
+                case ("GET", "/api/route"):
+                    if (await _status.RouteAsync().ConfigureAwait(false) is { } route) await WriteJsonAsync(response, route).ConfigureAwait(false);
+                    else response.StatusCode = 404;
+                    break;
+                case ("POST", "/api/route-result"):
+                {
+                    var body = await ReadBodyAsync<EfbRouteResult>(request).ConfigureAwait(false);
+                    if (body is null)
+                    {
+                        response.StatusCode = 400;
+                        break;
+                    }
+                    // The routes as MSFS holds them: the only way to see what became of the waypoints.
+                    AppLog.Info("EFB", $"Route to {Trim(body.Target)}: {(body.Ok ? "accepted" : "failed")}, {body.Kept} of {body.Total} waypoints kept ({Trim(body.Method)}) {body.Error}".TrimEnd());
+                    AppLog.Info("EFB", $"Route before: {Trim(body.Before, 4000)}");
+                    AppLog.Info("EFB", $"Route after: {Trim(body.After, 4000)}");
+                    _status.RouteHandedOver(body);
+                    response.StatusCode = 204;
+                    break;
+                }
                 case ("POST", "/api/event"):
                 {
                     var body = await ReadBodyAsync<EventDecision>(request).ConfigureAwait(false);
@@ -247,8 +268,8 @@ public sealed class EfbServer : IAsyncDisposable
         await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
     }
 
-    private static string Trim(string? text) =>
-        string.IsNullOrWhiteSpace(text) ? "–" : text.Length > 120 ? text[..120] : text.ReplaceLineEndings(" ");
+    private static string Trim(string? text, int length = 120) =>
+        string.IsNullOrWhiteSpace(text) ? "–" : (text.Length > length ? text[..length] : text).ReplaceLineEndings(" ");
 
     public async ValueTask DisposeAsync()
     {

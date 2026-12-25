@@ -4,6 +4,7 @@
   "name": "Cessna 400 Corvalis TT",
   "icaoType": "COL4",
   "deliveryAirport": "KIDP",
+  "deliveryCentres": ["EDDL", "WSSL"],
   "simMatch": ["Corvalis", "COL4"],
   "operatingEmptyKg": 1100,
   "maxZeroFuelKg": 1633,

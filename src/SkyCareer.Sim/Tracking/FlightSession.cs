@@ -24,7 +24,8 @@ public sealed record FlightSummary(
     double FinalFuelKg = 0,
     IReadOnlyList<string>? Notes = null,
     Domain.Career.ComfortStats? Comfort = null,
-    IReadOnlyList<string>? MissedWaypoints = null)
+    IReadOnlyList<string>? MissedWaypoints = null,
+    Domain.World.SearchProgress? Search = null)
 {
     public TimeSpan? BlockTime => BlockOn - BlockOff;
     public TimeSpan? AirTime => LandingTime - TakeoffTime;
@@ -69,6 +70,23 @@ public sealed class FlightSession
         for (int i = 0; i < _waypoints.Count; i++)
             if (!_passed.Contains(i) && _waypoints[i].PassedBy(t.Position, t.AltitudeAglFt)) _passed.Add(i);
     }
+
+    /// <summary>The search of a search-and-rescue job; null for other flights.</summary>
+    public SearchTracker? Search { get; private set; }
+
+    /// <summary>
+    /// Follows a search. Set it before feeding samples (also before replaying a journal): stopping next to the target then
+    /// doesn't end the flight. <paramref name="earlier"/> is the stored progress when the samples so far are lost.
+    /// </summary>
+    public void SetSearch(Domain.World.SearchArea area, Domain.World.SearchProgress? earlier = null)
+    {
+        var search = Search = new SearchTracker(area, earlier);
+        // People winched aboard weigh something; at a stop in the field the load is free anyway until liftoff.
+        Search.PeopleRescued += () => Integrity.UnlockPayload();
+        AllowFieldStops(position => position.DistanceNmTo(search.Area.Target) <= SearchTracker.FieldStopRadiusNm);
+        foreach (var t in _samples) Search.Process(t);
+    }
+
     private DateTimeOffset? _restartedAt;
 
     /// <summary>A pause in the samples longer than this after an app restart is treated as a gap without data.</summary>
@@ -88,9 +106,26 @@ public sealed class FlightSession
             // From block-off on, adding fuel is a violation: what's in the tanks now is what was bought for this flight.
             if (change.From == FlightPhase.Preflight) _fuelAtBlockOff ??= change.At.FuelKg;
             if (change.To == FlightPhase.Arrived) _fuelAtBlockOn ??= change.At.FuelKg;
-            if (change.To == FlightPhase.TakeoffRoll) Integrity.LockPayload(change.At.PayloadKg);
+            // A vertical takeoff has no roll; after a stop in the field what was taken aboard there counts.
+            bool liftoff = change.To == FlightPhase.Climb && (change.From is FlightPhase.Preflight or FlightPhase.TaxiOut
+                                                              || change.From == FlightPhase.TaxiIn && _leavingField);
+            if (change.To == FlightPhase.TakeoffRoll || liftoff) Integrity.LockPayload(change.At.PayloadKg);
             else if (change.From == FlightPhase.TakeoffRoll && change.To == FlightPhase.TaxiOut) Integrity.UnlockPayload();
         };
+    }
+
+    private Func<Domain.GeoPosition, bool>? _isFieldStop;
+    private bool _leavingField;
+
+    /// <summary>
+    /// Allows stops away from the destination: where <paramref name="isFieldStop"/> is true, shutting down doesn't end the
+    /// flight and the payload may change on the ground (it is locked again at liftoff). Set it before feeding samples, also
+    /// before replaying a journal.
+    /// </summary>
+    public void AllowFieldStops(Func<Domain.GeoPosition, bool> isFieldStop)
+    {
+        _isFieldStop = isFieldStop;
+        Phases.EndsFlightAt = position => !isFieldStop(position);
     }
 
     public FlightPhaseTracker Phases { get; }
@@ -152,6 +187,7 @@ public sealed class FlightSession
     {
         _first ??= t;
         _samples.Add(t);
+        if (t.OnGround) _leavingField = _isFieldStop?.Invoke(t.Position) == true;
         if (_restartedAt is { } startedAt && _last is { } before)
         {
             _restartedAt = null;
@@ -170,6 +206,7 @@ public sealed class FlightSession
             if (t.StallWarning && !t.OnGround && t.AltitudeAglFt > StallWarningMinAglFt) _stallSec += dt;
         }
         if (_waypoints.Count > 0) CheckWaypoints(t);
+        Search?.Process(t);
         if (_last is { } before2 && !t.OnGround && !t.Paused && !t.Slew)
             _comfort.Add(t, Math.Clamp((t.Timestamp - before2.Timestamp).TotalSeconds, 0, 5));
         if (!t.OnGround || Phases.Phase == FlightPhase.Rollout)
@@ -222,5 +259,6 @@ public sealed class FlightSession
         _fuelAtBlockOn ?? _last?.FuelKg ?? 0,
         _notes,
         _comfort.Stats,
-        _waypoints.Count == 0 ? null : _waypoints.Where((_, i) => !_passed.Contains(i)).Select(w => w.Name).ToList());
+        _waypoints.Count == 0 ? null : _waypoints.Where((_, i) => !_passed.Contains(i)).Select(w => w.Name).ToList(),
+        Search?.Progress);
 }

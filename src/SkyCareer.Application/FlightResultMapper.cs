@@ -23,6 +23,7 @@ public static class FlightResultMapper
         Bounces = s.FinalTouchdown?.Bounces ?? 0,
         Comfort = s.Comfort,
         MissedWaypoints = s.MissedWaypoints,
+        Search = s.Search,
         LandingConditions = s.FinalTouchdown?.Conditions,
         OverspeedSeconds = s.OverspeedSeconds,
         StallWarningSeconds = s.StallWarningSeconds,

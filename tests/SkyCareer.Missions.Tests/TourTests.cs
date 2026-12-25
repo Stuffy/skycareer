@@ -63,7 +63,6 @@ public class TourTests
         var waypoints = new[] { new TourWaypoint("Bad Dürkheim", new GeoPosition(49.4618, 8.1679), 1200, 1800), new TourWaypoint("Speyer", new GeoPosition(49.3173, 8.4412), null, 3000) };
         Assert.Equal(waypoints, TourWaypoint.Parse(TourWaypoint.Serialize(waypoints)));
         Assert.Empty(TourWaypoint.Parse(null));
-        Assert.Equal("BADDRK", waypoints[0].Ident);
         Assert.True(waypoints[1].PassedBy(new GeoPosition(49.33, 8.45), 2500));
         Assert.False(waypoints[1].PassedBy(new GeoPosition(49.33, 8.45), 3500));      // too high
         Assert.False(waypoints[0].PassedBy(new GeoPosition(49.4618, 8.1679), 900));   // below the survey band

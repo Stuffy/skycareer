@@ -4,6 +4,7 @@
   "name": "Diamond DA62",
   "icaoType": "DA62",
   "deliveryAirport": "LOAN",
+  "deliveryCentres": ["CYXU"],
   "simMatch": ["DA62", "DA-62"],
   "simBriefAirframe": "DA62",
   "operatingEmptyKg": 1485,

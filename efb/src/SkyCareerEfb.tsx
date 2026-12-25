@@ -1,6 +1,8 @@
 import { App, AppBootMode, AppSuspendMode, AppView, AppViewProps, Efb, RequiredProps, TVNode } from "@microsoft/msfs-efb-api";
 import { FSComponent, VNode } from "@microsoft/msfs-sdk";
 
+import { handOver, JobRoute, RouteTarget } from "./route";
+
 import "./SkyCareerEfb.css";
 
 /** Defined in build.mjs: coui://html_ui/efb_ui/efb_apps/SkyCareerEfb */
@@ -25,8 +27,7 @@ function clientUrl(reason: string): string {
 }
 
 /**
- * The page's message type. Coherent GT didn't deliver object messages ({ type }) to the shell, so the page sends
- * a plain string; objects and JSON text are still accepted.
+ * The page's message type: a plain string; objects ({ type }) and JSON text are accepted too.
  */
 function messageType(data: unknown): string | null {
   if (typeof data === "string") {
@@ -77,6 +78,7 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
   private reloadReason = "retry";
   private messagesBound = false;
   private panelBound = false;
+  private sendingRoute = false;
 
   public render(): VNode {
     return (
@@ -91,13 +93,16 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
   }
 
   public onOpen(): void {
-    this.bindMessages();
-    this.ensureFrame();
-    this.bindPanelSize();
-    this.fitContentArea();
+    this.start();
   }
 
+  /** MSFS never calls onOpen for apps with BootMode HOT: it builds the view at start and only resumes it. */
   public onResume(): void {
+    this.start();
+  }
+
+  private start(): void {
+    this.bindMessages();
     this.ensureFrame();
     this.bindPanelSize();
     this.fitContentArea();
@@ -119,6 +124,10 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
         this.confirmed = false;
         this.showWaiting(true);
         this.startRetry(RELOAD_MIN_MS, "lost");
+      } else if (type === "skycareer-route-efb") {
+        this.sendRoute("efb");
+      } else if (type === "skycareer-route-avionics") {
+        this.sendRoute("avionics");
       }
     });
   }
@@ -171,6 +180,45 @@ class SkyCareerEfbView extends AppView<RequiredProps<AppViewProps, "bus">> {
     } catch (e) {
       // No XHR to the app from here: the page's message is the only confirmation.
     }
+  }
+
+  /**
+   * Fetches the tracked job's route from the app and hands it to MSFS. Only this shell can do that: the page in the
+   * iframe has no access to the sim's API. The app gets the result and shows it on the page.
+   */
+  private sendRoute(target: RouteTarget): void {
+    if (this.sendingRoute) {
+      return;
+    }
+    this.sendingRoute = true;
+    const done = (): void => {
+      this.sendingRoute = false;
+    };
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", serverUrl("/api/route"), true);
+    xhr.timeout = CONFIRM_MS;
+    xhr.onerror = xhr.ontimeout = done;
+    xhr.onload = (): void => {
+      if (xhr.status !== 200) {
+        done();
+        return;
+      }
+      let job: JobRoute;
+      try {
+        job = JSON.parse(xhr.responseText) as JobRoute;
+      } catch (e) {
+        done();
+        return;
+      }
+      handOver(job, target).then((result): void => {
+        done();
+        const report = new XMLHttpRequest();
+        report.open("POST", serverUrl("/api/route-result"), true);
+        report.setRequestHeader("Content-Type", "text/plain");
+        report.send(JSON.stringify(result));
+      });
+    };
+    xhr.send();
   }
 
   private markReady(): void {

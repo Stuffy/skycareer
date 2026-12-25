@@ -1,0 +1,22 @@
+{
+  "id": "drifting_motorboat",
+  "name": "Drifting motorboat",
+  "briefing": "A motorboat with engine failure is adrift. Its last known position is hours old.",
+  "texts": {
+    "de": {
+      "name": "Treibendes Motorboot",
+      "briefing": "Ein Motorboot treibt nach einem Motorausfall. Die letzte bekannte Position ist Stunden alt."
+    }
+  },
+  "surface": "sea",
+  "objects": [
+    {
+      "titles": ["Boat01", "Boat02"]
+    }
+  ],
+  "people": { "min": 1, "max": 4 },
+  "sightingNm": 1.25,
+  "minRadiusNm": 6,
+  "maxRadiusNm": 10,
+  "weight": 1.5
+}

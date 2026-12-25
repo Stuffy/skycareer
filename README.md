@@ -142,7 +142,8 @@ BeyondATC has no public interface. "Flight plan (.pln)" saves an MSFS flight pla
 which BeyondATC (VFR › file import) and the EFB can load. For IFR flights BeyondATC uses the current SimBrief OFP directly.
 Airfields MSFS doesn't know (small strips like "BR-2197") become a user waypoint with their coordinates, followed by the
 nearest airport MSFS knows as the formal destination (MSFS only loads plans between airports); SimBrief
-can't plan such legs.
+can't plan such legs. MSFS may lose such waypoints when it loads the file; the SkyCareer EFB app can hand the route to
+the EFB or the avionics directly ("Route to EFB", "Route to avionics").
 
 ## Custom aircraft profiles
 
@@ -252,6 +253,7 @@ The source code is licensed under the [MIT License](LICENSE), except for:
 
 - `SimConnect.dll` – © Microsoft, part of the MSFS 2024 SDK, only included in the release packages
 - Airport data from [OurAirports](https://ourairports.com/data/) (public domain)
+- Coastlines from [Natural Earth](https://www.naturalearthdata.com/) (public domain)
 - City data from [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
 - The EFB app bundles the [MSFS EFB API](https://www.npmjs.com/package/@microsoft/msfs-efb-api) (MIT, © Asobo Studio)
 - Maps with [Leaflet](https://leafletjs.com/); map tiles by Esri, [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and OpenTopoMap (attribution in the map)

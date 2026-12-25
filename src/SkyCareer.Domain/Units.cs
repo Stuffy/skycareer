@@ -56,5 +56,15 @@ public readonly record struct GeoPosition(double Latitude, double Longitude)
         return (Math.Atan2(y, x) * 180 / Math.PI + 360) % 360;
     }
 
+    /// <summary>The point <paramref name="distanceNm"/> away on the initial true course <paramref name="courseDeg"/> (great circle).</summary>
+    public GeoPosition Toward(double courseDeg, double distanceNm)
+    {
+        double lat1 = ToRad(Latitude), course = ToRad(courseDeg), d = distanceNm / EarthRadiusNm;
+        double lat2 = Math.Asin(Math.Sin(lat1) * Math.Cos(d) + Math.Cos(lat1) * Math.Sin(d) * Math.Cos(course));
+        double dLon = Math.Atan2(Math.Sin(course) * Math.Sin(d) * Math.Cos(lat1), Math.Cos(d) - Math.Sin(lat1) * Math.Sin(lat2));
+        double lon = Longitude + dLon * 180 / Math.PI;
+        return new GeoPosition(lat2 * 180 / Math.PI, ((lon + 180) % 360 + 360) % 360 - 180);
+    }
+
     private static double ToRad(double deg) => deg * Math.PI / 180.0;
 }

@@ -1,0 +1,21 @@
+<MudTextField T="string" Value="@Value" ValueChanged="ValueChanged" Placeholder="@T("Search")" Variant="Variant.Outlined" Margin="Margin.Dense"
+              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" Immediate="true" DebounceInterval="150"
+              Style="max-width:280px" />
+
+@code {
+    /// <summary>A search box over a list; filter the list with <see cref="Matches"/>.</summary>
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>
+    /// True when every word of <paramref name="query"/> occurs in one of <paramref name="fields"/> (case-insensitive);
+    /// an empty query matches everything.
+    /// </summary>
+    public static bool Matches(string? query, params IEnumerable<string?> fields)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        var texts = fields.Where(f => !string.IsNullOrEmpty(f)).ToList();
+        return query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .All(word => texts.Any(t => t!.Contains(word, StringComparison.CurrentCultureIgnoreCase)));
+    }
+}

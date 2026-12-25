@@ -4,6 +4,7 @@
   "name": "Boeing 737 MAX 8",
   "icaoType": "B38M",
   "deliveryAirport": "KRNT",
+  "deliveryCentres": ["ZSZS"],
   "simMatch": ["737 MAX", "B38M"],
   "simBriefAirframe": "B38M",
   "operatingEmptyKg": 43629,

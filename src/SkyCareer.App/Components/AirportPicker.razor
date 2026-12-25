@@ -1,0 +1,97 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div id="@_id" style="height:@(Height); width:100%; border-radius:4px; background:#1e1e2d"></div>
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-1">@F("Map not available: {0}", _error)</MudAlert>
+}
+
+@code {
+    /// <summary>A hub of the network; clicking it raises <see cref="OnHubClicked"/>.</summary>
+    public sealed record HubPoint(string Ident, double Lat, double Lon, string Label, bool Main);
+
+    /// <summary>An existing route, drawn as a line that takes no clicks and a dot at the destination.</summary>
+    public sealed record RouteLine(double[] From, double[] To, string Label);
+
+    /// <summary>A selectable airport: <paramref name="Size"/> 0 (small) to 2 (large) sets the pin size.</summary>
+    public sealed record Candidate(string Ident, double Lat, double Lon, int Size, string Color, string Label);
+
+    [Parameter] public IReadOnlyList<HubPoint> Hubs { get; set; } = [];
+    [Parameter] public IReadOnlyList<RouteLine> Routes { get; set; } = [];
+    [Parameter] public IReadOnlyList<Candidate> Candidates { get; set; } = [];
+    /// <summary>Ident of the picked airport, drawn with a ring.</summary>
+    [Parameter] public string? Selected { get; set; }
+    /// <summary>The map was moved or zoomed (debounced); load the candidates of the new view.</summary>
+    [Parameter] public EventCallback<MapView> OnViewChanged { get; set; }
+    [Parameter] public EventCallback<string> OnPicked { get; set; }
+    [Parameter] public EventCallback<string> OnHubClicked { get; set; }
+    [Parameter] public string Height { get; set; } = "420px";
+
+    private readonly string _id = $"picker-{Guid.NewGuid():N}";
+    private DotNetObjectReference<AirportPicker>? _ref;
+    private bool _ready;
+    private string? _error;
+    private object? _drawnHubs, _drawnRoutes, _drawnCandidates;
+    private string? _drawnSelected;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _ref = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("skyMap.initPicker", _id, _ref, new { dark = T("Dark"), streets = T("Streets"), terrain = T("Terrain") });
+                _ready = true;
+            }
+            if (!_ready) return;
+
+            if (!ReferenceEquals(_drawnHubs, Hubs) || !ReferenceEquals(_drawnRoutes, Routes))
+            {
+                _drawnHubs = Hubs;
+                _drawnRoutes = Routes;
+                await JS.InvokeVoidAsync("skyMap.setNetwork", _id, new
+                {
+                    hubs = Hubs.Select(h => new { ident = h.Ident, lat = h.Lat, lon = h.Lon, label = h.Label, main = h.Main }),
+                    routes = Routes.Select(r => new { from = r.From, to = r.To, label = r.Label })
+                });
+            }
+            if (!ReferenceEquals(_drawnCandidates, Candidates) || _drawnSelected != Selected)
+            {
+                _drawnCandidates = Candidates;
+                _drawnSelected = Selected;
+                await JS.InvokeVoidAsync("skyMap.setCandidates", _id,
+                    Candidates.Select(c => new { ident = c.Ident, lat = c.Lat, lon = c.Lon, size = c.Size, color = c.Color, label = c.Label }), Selected);
+            }
+        }
+        catch (JSException ex)
+        {
+            // Typically Leaflet failed to load because there is no internet connection.
+            _error = ex.Message;
+            _ready = false;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable("OnViewChanged")]
+    public Task OnViewChangedJs(double south, double west, double north, double east, int zoom) =>
+        OnViewChanged.InvokeAsync(new MapView(south, west, north, east, zoom));
+
+    [JSInvokable]
+    public Task OnAirportPicked(string ident) => OnPicked.InvokeAsync(ident);
+
+    [JSInvokable("OnHubClicked")]
+    public Task OnHubClickedJs(string ident) => OnHubClicked.InvokeAsync(ident);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_ready)
+        {
+            try { await JS.InvokeVoidAsync("skyMap.dispose", _id); }
+            catch (JSDisconnectedException) { }
+        }
+        _ref?.Dispose();
+    }
+}

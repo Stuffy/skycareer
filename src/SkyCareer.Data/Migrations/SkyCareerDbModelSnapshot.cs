@@ -713,6 +713,12 @@ namespace SkyCareer.Data.Migrations
                     b.Property<Guid?>("RouteId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Search")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SearchState")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SimWearAtStart")
                         .HasColumnType("TEXT");
 

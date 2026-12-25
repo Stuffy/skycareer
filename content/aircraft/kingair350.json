@@ -3,6 +3,7 @@
   "name": "Beechcraft King Air 350i",
   "icaoType": "B350",
   "deliveryAirport": "KBEC",
+  "deliveryCentres": ["EDDL", "WSSL"],
   "simMatch": ["King Air 350", "B350"],
   "operatingEmptyKg": 4150,
   "maxZeroFuelKg": 5670,

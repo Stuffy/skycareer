@@ -1,11 +1,11 @@
 {
   "id": "delivery",
   "name": "Delivery flight",
-  "description": "Pick up a newly bought aircraft at the factory and fly it to the home base. Not offered on the market – it comes with the purchase.",
+  "description": "Pick up a newly bought aircraft at the factory and fly it to its hub. Not offered on the market – it comes with the purchase.",
   "texts": {
     "de": {
       "name": "Überführungsflug",
-      "description": "Ein neu gekauftes Flugzeug im Werk abholen und zur Heimatbasis fliegen. Nicht auf dem Markt – kommt mit dem Kauf."
+      "description": "Ein neu gekauftes Flugzeug im Werk abholen und zu seinem Hub fliegen. Nicht auf dem Markt – kommt mit dem Kauf."
     }
   },
   "category": "ferry",

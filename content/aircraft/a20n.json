@@ -4,6 +4,7 @@
   "name": "Airbus A320neo",
   "icaoType": "A20N",
   "deliveryAirport": "LFBO",
+  "deliveryCentres": ["KBFM", "ZBTJ"],
   "simMatch": ["A320neo", "A20N"],
   "operatingEmptyKg": 42600,
   "maxZeroFuelKg": 64300,

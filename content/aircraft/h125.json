@@ -4,6 +4,7 @@
   "name": "Airbus H125",
   "icaoType": "AS50",
   "deliveryAirport": "LFML",
+  "deliveryCentres": ["KGTR", "YBBN"],
   "simMatch": ["H125", "AS350", "AS50"],
   "operatingEmptyKg": 1290,
   "maxZeroFuelKg": 2250,

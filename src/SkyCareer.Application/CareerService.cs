@@ -285,6 +285,26 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Keeps how far a search has come, in case the app restarts and the flight recording is lost.</summary>
+    public async Task RecordSearchAsync(Guid contractId, SearchProgress progress)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var c = await RequireContract(db, contractId);
+        if (c.Status != ContractStatus.InProgress) return;
+        c.SearchState = progress.Serialize();
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Stores a new place for a search's target (the sim showed water where the land map has land, or the other way round).</summary>
+    public async Task MoveSearchTargetAsync(Guid contractId, GeoPosition target)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var c = await RequireContract(db, contractId);
+        if (c.SearchArea is not { } area) return;
+        c.Search = (area with { Target = target }).Serialize();
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>Switches booking of GSX receipts on or off; receipts written before switching on are never booked.</summary>
     public async Task UpdateGsxCostsAsync(bool enabled)
     {
@@ -337,14 +357,16 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         return (await db.Fleet.Where(f => f.CareerId == id).ToListAsync()).OrderBy(f => f.Registration).ToList();
     }
 
-    /// <param name="delivery">How a bought or leased aircraft reaches the home base when its profile has a delivery airport.</param>
+    /// <param name="delivery">How a bought or leased aircraft reaches its hub when its profile has a delivery airport.</param>
+    /// <param name="hubIdent">The hub the aircraft goes to and is based at; null = the main hub.</param>
     public async Task<FleetAircraft> AcquireAircraftAsync(string profileId, Ownership ownership, string? registration = null,
-        DeliveryMode delivery = DeliveryMode.Delivered, FinanceTerms? finance = null)
+        DeliveryMode delivery = DeliveryMode.Delivered, FinanceTerms? finance = null, string? hubIdent = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         var career = await RequireCareer(db);
         var profile = Profile(profileId);
         var e = profile.Economics;
+        var hub = hubIdent is null ? null : await RequireHubAsync(db, career, hubIdent);
 
         var aircraft = new FleetAircraft
         {
@@ -352,7 +374,8 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             ProfileId = profile.Id,
             Registration = string.IsNullOrWhiteSpace(registration) ? await NextRegistrationAsync(db, career) : registration.Trim().ToUpperInvariant(),
             Ownership = ownership,
-            Location = career.HomeBase,
+            Location = hub?.Ident ?? career.HomeBase,
+            HubIdent = hub is { IsMain: false } ? hub.Ident : null,
             AcquiredAt = career.GameTime
         };
 
@@ -649,6 +672,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
                 bool needLarge = rule.MinLargeShare > 0 && typeLarge < Math.Ceiling(rule.MinLargeShare * (typeOffers + 1));
                 var ctxBase = new GenerationContext(type, profile, origin, airports, career.GameTime, draw)
                 {
+                    SearchTargets = content.SearchTargets,
                     Search = search, RecentDestinations = recent, Masses = masses, VaryBaggage = career.SimBriefDetailedLoad,
                     Reputation = career.Reputation, PayFactor = CareerPaces.PayFactor(career.Pace), Demand = a => DemandEvents.At(demandSeed, career.GameTime, a),
                     DestinationFull = a => perDestination.GetValueOrDefault((a.Ident.ToUpperInvariant(), type.Id)) >= MaxOffersPerDestination,
@@ -785,11 +809,10 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
     public LoadSheet BuildLoadSheet(MissionContract c, AircraftProfile profile)
     {
         var type = MissionType(c.MissionTypeId);
-        var rules = type.FlightRules == FlightRulesRequirement.Vfr ? FlightRules.Vfr : FlightRules.Ifr;
         FuelPlan fuel = c.OfpBlockFuelKg is { } block
             ? new FuelPlan(Mass.FromKg(profile.TaxiFuelKg), Mass.FromKg(c.OfpTripFuelKg ?? 0), Mass.Zero, Mass.Zero,
                 Mass.FromKg(Math.Max(0, block - profile.TaxiFuelKg - (c.OfpTripFuelKg ?? 0))), Mass.Zero)
-            : FuelPlanner.Plan(profile, c.DistanceNm, rules, rules == FlightRules.Ifr ? Math.Min(100, c.DistanceNm * 0.3) : 0);
+            : MissionFuel.Plan(type, profile, c.DistanceNm, c.SearchArea?.TrackNm);
         var pax = new PassengerCount(c.Adults, c.Children, c.Infants);
         return LoadSheetBuilder.FromMasses(profile, pax, Mass.FromKg(c.PassengerMassKg), Mass.FromKg(c.BaggageKg), Mass.FromKg(c.CargoKg), fuel);
     }
@@ -1240,6 +1263,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
     {
         double blockHours, loadedFuel, burntFuel;
         GeoPosition destination;
+        bool search;
         await using (var db = await dbFactory.CreateDbContextAsync())
         {
             await RequireCareer(db);
@@ -1250,6 +1274,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             var profile = Profile(aircraft.ProfileId);
             blockHours = c.DistanceNm / Math.Max(1, profile.CruiseKtas) + 0.5;
             destination = (await RequireAirport(db, c.Destination)).Position;
+            search = c.IsSearch;
             // Tanks filled up to the planned block fuel (or kept if fuller); trip and taxi fuel burnt.
             var fuel = BuildLoadSheet(c, profile).Fuel;
             loadedFuel = Math.Max(aircraft.FuelKg ?? 0, fuel.Block.Kg);
@@ -1270,6 +1295,7 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
             FinalFuelKg = loadedFuel - burntFuel,
             FinalPosition = destination,
             Parked = true,
+            Search = search ? new SearchProgress(Reached: true, Coverage: 0.5, Found: true) : null,
             Notes = [L.T("Completed with the debug tools.")]
         };
         return await CompleteFlightAsync(contractId, result);
@@ -1431,7 +1457,8 @@ public sealed partial class CareerService(IDbContextFactory<SkyCareerDb> dbFacto
         ExpiresAt = o.ExpiresAt.UtcDateTime,
         Deadline = o.Deadline.UtcDateTime,
         DemandEvent = o.Demand?.Kind.ToString(),
-        Waypoints = o.Waypoints.Count > 0 ? TourWaypoint.Serialize(o.Waypoints) : null
+        Waypoints = o.Waypoints.Count > 0 ? TourWaypoint.Serialize(o.Waypoints) : null,
+        Search = o.SearchArea?.Serialize()
     };
 
     /// <summary>

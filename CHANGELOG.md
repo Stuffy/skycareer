@@ -2,7 +2,7 @@
 
 All notable changes to SkyCareer. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.10.0 – 2026-12-25
 
 ### Added
 - **Route from the EFB app:** "Route to EFB" and "Route to avionics" hand a job's direct route, including the search
